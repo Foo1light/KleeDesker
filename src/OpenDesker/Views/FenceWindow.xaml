@@ -1,0 +1,292 @@
+<Window x:Class="OpenDesker.Views.FenceWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        ResizeMode="NoResize"
+        AllowDrop="True"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        MouseEnter="Window_MouseEnter"
+        MouseLeave="Window_MouseLeave"
+        DragOver="Window_DragOver"
+        Drop="Window_Drop">
+
+    <Window.Resources>
+        <Style x:Key="HeaderIconBtn" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Width" Value="24"/>
+            <Setter Property="Height" Value="24"/>
+            <Setter Property="Margin" Value="1,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#28FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#44FFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="SlimScrollBar" TargetType="ScrollBar">
+            <Setter Property="Width" Value="5"/>
+            <Setter Property="MinWidth" Value="5"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Track x:Name="PART_Track" IsDirectionReversed="True">
+                            <Track.Thumb>
+                                <Thumb>
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="Thumb">
+                                            <Border Background="#45FFFFFF" CornerRadius="2.5" Margin="1,3"/>
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Track.Thumb>
+                        </Track>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="ResizeThumbStyle" TargetType="Thumb">
+            <Setter Property="Opacity" Value="0"/>
+            <Setter Property="Background" Value="Transparent"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Border x:Name="RootBorder"
+                CornerRadius="14"
+                BorderThickness="1"
+                ClipToBounds="True">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition x:Name="HeaderRow" Height="34"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- Unified Seamless Title Header -->
+                <Border x:Name="TitleBarBorder"
+                        Grid.Row="0"
+                        Background="Transparent"
+                        MouseLeftButtonDown="TitleBar_MouseLeftButtonDown"
+                        MouseMove="TitleBar_MouseMove"
+                        MouseLeftButtonUp="TitleBar_MouseLeftButtonUp"
+                        MouseRightButtonUp="TitleBar_MouseRightButtonUp">
+                    <Grid x:Name="HeaderInnerGrid" Margin="10,0,10,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- True Full-Width Title Overlay (allows true geometric Center / Left / Right alignment) -->
+                        <StackPanel x:Name="TitleDisplayPanel"
+                                    Grid.Column="0"
+                                    Grid.ColumnSpan="3"
+                                    Orientation="Horizontal"
+                                    VerticalAlignment="Center"
+                                    HorizontalAlignment="Left"
+                                    IsHitTestVisible="False">
+                            <TextBlock x:Name="TitleTextBlock"
+                                       FontSize="13"
+                                       FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis"
+                                       VerticalAlignment="Center"/>
+                            <TextBlock x:Name="CountTextBlock"
+                                       FontSize="11"
+                                       Opacity="0.55"
+                                       Margin="6,1,0,0"
+                                       VerticalAlignment="Center"
+                                       Visibility="Collapsed"/>
+                        </StackPanel>
+
+                        <!-- Portal Back / Icon -->
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="PortalUpBtn"
+                                    Style="{StaticResource HeaderIconBtn}"
+                                    Visibility="Collapsed"
+                                    Click="PortalUp_Click"
+                                    Margin="0,0,4,0">
+                                <Path x:Name="PortalUpPath" Data="M 10,3 L 4,8 L 10,13 M 4,8 L 13,8"
+                                      StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                      Width="16" Height="16"/>
+                            </Button>
+                            <Path x:Name="PortalBadgePath"
+                                  Data="M 2,4 C 2,3 2.8,2.5 3.6,2.5 L 6.5,2.5 L 8,4.2 L 13.4,4.2 C 14.2,4.2 14.8,4.8 14.8,5.6 L 14.8,12 C 14.8,12.8 14.2,13.5 13.4,13.5 L 3.4,13.5 C 2.6,13.5 2,12.8 2,12 Z"
+                                  StrokeThickness="1.35" StrokeLineJoin="Round"
+                                  Width="16" Height="16"
+                                  VerticalAlignment="Center"
+                                  Margin="0,0,7,0"
+                                  Opacity="0.82"
+                                  Visibility="Collapsed"/>
+                        </StackPanel>
+
+                        <!-- Inline Title Editor -->
+                        <TextBox x:Name="TitleEditBox"
+                                 Grid.Column="1"
+                                 Visibility="Collapsed"
+                                 VerticalAlignment="Center"
+                                 FontSize="13"
+                                 Padding="6,2"
+                                 Background="#55000000"
+                                 Foreground="#FFFFFF"
+                                 BorderBrush="#4B83DB"
+                                 BorderThickness="1"
+                                 CaretBrush="#FFFFFF"
+                                 KeyDown="TitleEditBox_KeyDown"
+                                 LostFocus="TitleEditBox_LostFocus"/>
+
+                        <!-- Hover-Reveal Header Controls -->
+                        <StackPanel x:Name="HeaderControlsPanel"
+                                    Grid.Column="2"
+                                    Orientation="Horizontal"
+                                    VerticalAlignment="Center"
+                                    Opacity="0">
+                            <Button x:Name="LockIndicatorBtn"
+                                    Style="{StaticResource HeaderIconBtn}"
+                                    Visibility="Collapsed"
+                                    Click="ToggleLock_Click">
+                                <Path x:Name="LockIconPath"
+                                      Data="M 4.5,7.5 L 11.5,7.5 L 11.5,13 L 4.5,13 Z M 5.8,7.5 L 5.8,5.5 C 5.8,4 10.2,4 10.2,5.5 L 10.2,7.5"
+                                      StrokeThickness="1.35" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      Width="16" Height="16"/>
+                            </Button>
+                            <Button x:Name="RollupBtn"
+                                    Style="{StaticResource HeaderIconBtn}"
+                                    Click="ToggleRollup_Click">
+                                <Path x:Name="RollupIconPath"
+                                      Data="M 5,4.5 L 11,4.5 M 8,4.5 L 8,11 M 5.5,8.5 L 8,11 L 10.5,8.5"
+                                      StrokeThickness="1.4" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      Width="16" Height="16" Opacity="0.55"/>
+                            </Button>
+                            <Button x:Name="CollapseBtn"
+                                    Style="{StaticResource HeaderIconBtn}"
+                                    Click="ToggleCollapse_Click">
+                                <Path x:Name="CollapseIconPath"
+                                      Data="M 4.5,6.5 L 8,10 L 11.5,6.5"
+                                      StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      Width="16" Height="16"
+                                      RenderTransformOrigin="0.5,0.5">
+                                    <Path.RenderTransform>
+                                        <RotateTransform x:Name="CollapseRotate" Angle="0"/>
+                                    </Path.RenderTransform>
+                                </Path>
+                            </Button>
+                            <Button x:Name="MenuBtn"
+                                    Style="{StaticResource HeaderIconBtn}"
+                                    Click="MenuBtn_Click">
+                                <Path x:Name="MenuIconPath"
+                                      Data="M 4,8 A 0.9,0.9 0 1 1 3.99,8 Z M 8,8 A 0.9,0.9 0 1 1 7.99,8 Z M 12,8 A 0.9,0.9 0 1 1 11.99,8 Z"
+                                      StrokeThickness="1.6"
+                                      Width="16" Height="16"/>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- Optional Subtle Header Hairline -->
+                <Border x:Name="HeaderSeparator"
+                        Grid.Row="1"
+                        Height="1"
+                        Margin="12,0"
+                        Background="#1AFFFFFF"
+                        Visibility="Collapsed"/>
+
+                <!-- Body / Items Area -->
+                <Grid x:Name="BodyGrid" Grid.Row="2" MouseRightButtonUp="BodyGrid_MouseRightButtonUp">
+                    <ScrollViewer x:Name="ItemsScroller"
+                                  VerticalScrollBarVisibility="Hidden"
+                                  HorizontalScrollBarVisibility="Disabled"
+                                  Padding="8,4,6,8"
+                                  PreviewMouseLeftButtonDown="ItemsScroller_PreviewMouseLeftButtonDown">
+                        <ScrollViewer.Resources>
+                            <Style TargetType="ScrollBar" BasedOn="{StaticResource SlimScrollBar}"/>
+                        </ScrollViewer.Resources>
+                        <ItemsControl x:Name="ItemsList">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal"/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border x:Name="ItemCard"
+                                            Width="{Binding DataContext.TileWidth, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            Margin="{Binding DataContext.ItemMargin, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            Padding="4,6"
+                                            CornerRadius="8"
+                                            Background="Transparent"
+                                            Cursor="Hand"
+                                            ToolTip="{Binding TooltipText}"
+                                            MouseEnter="ItemCard_MouseEnter"
+                                            MouseLeave="ItemCard_MouseLeave"
+                                            PreviewMouseLeftButtonDown="ItemCard_PreviewMouseLeftButtonDown"
+                                            PreviewMouseMove="ItemCard_PreviewMouseMove"
+                                            MouseRightButtonUp="ItemCard_MouseRightButtonUp">
+                                        <StackPanel HorizontalAlignment="Center">
+                                            <Image Source="{Binding Icon}"
+                                                   Width="{Binding DataContext.EffectiveIconSize, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                   Height="{Binding DataContext.EffectiveIconSize, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                   RenderOptions.BitmapScalingMode="HighQuality"
+                                                   HorizontalAlignment="Center"
+                                                   Margin="0,0,0,4"/>
+                                            <TextBlock Text="{Binding DisplayName}"
+                                                       Visibility="{Binding DataContext.LabelVisibility, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                       Foreground="{Binding DataContext.EffectiveTextBrush, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                       Effect="{Binding DataContext.LabelShadowEffect, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                       FontSize="11.5"
+                                                       TextAlignment="Center"
+                                                       TextWrapping="Wrap"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       MaxHeight="34"
+                                                       LineHeight="15"
+                                                       Margin="0,1,0,0"
+                                                       HorizontalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+
+                    <TextBlock x:Name="EmptyHintText"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               Opacity="0.45"
+                               FontSize="12"
+                               IsHitTestVisible="False"
+                               Visibility="Collapsed"/>
+                </Grid>
+            </Grid>
+        </Border>
+
+        <!-- 8-Direction Resize Grips -->
+        <Thumb x:Name="ResizeLeft" Style="{StaticResource ResizeThumbStyle}" Width="5" HorizontalAlignment="Left" Cursor="SizeWE" DragDelta="ResizeLeft_DragDelta" DragCompleted="Resize_DragCompleted"/>
+        <Thumb x:Name="ResizeRight" Style="{StaticResource ResizeThumbStyle}" Width="5" HorizontalAlignment="Right" Cursor="SizeWE" DragDelta="ResizeRight_DragDelta" DragCompleted="Resize_DragCompleted"/>
+        <Thumb x:Name="ResizeTop" Style="{StaticResource ResizeThumbStyle}" Height="5" VerticalAlignment="Top" Cursor="SizeNS" DragDelta="ResizeTop_DragDelta" DragCompleted="Resize_DragCompleted"/>
+        <Thumb x:Name="ResizeBottom" Style="{StaticResource ResizeThumbStyle}" Height="5" VerticalAlignment="Bottom" Cursor="SizeNS" DragDelta="ResizeBottom_DragDelta" DragCompleted="Resize_DragCompleted"/>
+
+        <Thumb x:Name="ResizeTL" Style="{StaticResource ResizeThumbStyle}" Width="8" Height="8" HorizontalAlignment="Left" VerticalAlignment="Top" Cursor="SizeNWSE" DragDelta="ResizeTL_DragDelta" DragCompleted="Resize_DragCompleted"/>
+        <Thumb x:Name="ResizeTR" Style="{StaticResource ResizeThumbStyle}" Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Top" Cursor="SizeNESW" DragDelta="ResizeTR_DragDelta" DragCompleted="Resize_DragCompleted"/>
+        <Thumb x:Name="ResizeBL" Style="{StaticResource ResizeThumbStyle}" Width="8" Height="8" HorizontalAlignment="Left" VerticalAlignment="Bottom" Cursor="SizeNESW" DragDelta="ResizeBL_DragDelta" DragCompleted="Resize_DragCompleted"/>
+        <Thumb x:Name="ResizeBR" Style="{StaticResource ResizeThumbStyle}" Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Bottom" Cursor="SizeNWSE" DragDelta="ResizeBR_DragDelta" DragCompleted="Resize_DragCompleted"/>
+    </Grid>
+</Window>

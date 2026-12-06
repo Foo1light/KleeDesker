@@ -1,0 +1,13 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.cache
+publish/
+artifacts/
+*.log
+*.zip
+*.config.json
+portable.txt
+

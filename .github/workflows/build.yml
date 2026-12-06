@@ -1,0 +1,38 @@
+name: Build and Test
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore & Build Release
+        run: dotnet build OpenDesker.sln -c Release
+
+      - name: Run Unit Tests
+        run: dotnet run --project tests/OpenDesker.Tests/OpenDesker.Tests.csproj -c Release --no-build
+
+      - name: Publish Portable Artifact
+        run: |
+          dotnet publish src/OpenDesker/OpenDesker.csproj -c Release -o publish/KleeDesker --no-restore
+          Copy-Item LICENSE publish/KleeDesker/LICENSE
+          New-Item -ItemType File -Path publish/KleeDesker/portable.txt -Force | Out-Null
+
+      - name: Upload Portable Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KleeDesker-Portable-win-x64
+          path: publish/KleeDesker

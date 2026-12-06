@@ -1,0 +1,163 @@
+<UserControl x:Class="OpenDesker.Views.Controls.VisualColorPicker"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid>
+        <!-- Compact Clickable Color Pill -->
+        <Border x:Name="TriggerPill"
+                Height="34"
+                CornerRadius="8"
+                Background="#202736"
+                BorderBrush="#354157"
+                BorderThickness="1"
+                Padding="7,0,10,0"
+                Cursor="Hand"
+                MouseLeftButtonDown="TriggerPill_MouseLeftButtonDown">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="22"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Border x:Name="SwatchPreview"
+                        Grid.Column="0"
+                        Width="20"
+                        Height="20"
+                        CornerRadius="5"
+                        BorderBrush="#55FFFFFF"
+                        BorderThickness="1"/>
+                <TextBlock x:Name="PillTitleTxt"
+                           Grid.Column="1"
+                           Margin="9,0,6,0"
+                           VerticalAlignment="Center"
+                           Foreground="#E2E8F0"
+                           FontSize="12"
+                           TextTrimming="CharacterEllipsis"/>
+                <Path Grid.Column="2"
+                      Data="M 3,5 L 6,8.5 L 9,5"
+                      Stroke="#94A3B8"
+                      StrokeThickness="1.35"
+                      StrokeStartLineCap="Round"
+                      StrokeEndLineCap="Round"
+                      Width="12"
+                      Height="12"
+                      VerticalAlignment="Center"/>
+            </Grid>
+        </Border>
+
+        <!-- Visual Color Spectrum & Swatches Dropdown -->
+        <Popup x:Name="PickerPopup"
+               PlacementTarget="{Binding ElementName=TriggerPill}"
+               Placement="Bottom"
+               StaysOpen="True"
+               AllowsTransparency="True"
+               PopupAnimation="Fade"
+               Opened="PickerPopup_Opened"
+               Closed="PickerPopup_Closed">
+            <Border x:Name="PopupRootBorder"
+                    Margin="4"
+                    Width="252"
+                    CornerRadius="12"
+                    Background="#F5181D27"
+                    BorderBrush="#3CFFFFFF"
+                    BorderThickness="1"
+                    Padding="12">
+                <StackPanel>
+                    <!-- HSB 2D Saturation/Brightness Canvas + Hue Bar -->
+                    <Grid Height="142" Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition Width="18"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- 2D Sat/Val Box -->
+                        <Border Grid.Column="0" CornerRadius="8" ClipToBounds="True" BorderBrush="#28FFFFFF" BorderThickness="1">
+                            <Grid x:Name="SvCanvas"
+                                  Cursor="Cross"
+                                  MouseLeftButtonDown="SvCanvas_MouseDown"
+                                  MouseMove="SvCanvas_MouseMove"
+                                  MouseLeftButtonUp="SvCanvas_MouseUp">
+                                <Rectangle x:Name="HueBaseRect" Fill="#FF3B82F6"/>
+                                <Rectangle>
+                                    <Rectangle.Fill>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                            <GradientStop Color="#FFFFFFFF" Offset="0"/>
+                                            <GradientStop Color="#00FFFFFF" Offset="1"/>
+                                        </LinearGradientBrush>
+                                    </Rectangle.Fill>
+                                </Rectangle>
+                                <Rectangle>
+                                    <Rectangle.Fill>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                            <GradientStop Color="#00000000" Offset="0"/>
+                                            <GradientStop Color="#FF000000" Offset="1"/>
+                                        </LinearGradientBrush>
+                                    </Rectangle.Fill>
+                                </Rectangle>
+                                <Canvas IsHitTestVisible="False">
+                                    <Ellipse x:Name="SvThumb"
+                                             Width="12"
+                                             Height="12"
+                                             Stroke="#FFFFFF"
+                                             StrokeThickness="2"
+                                             Fill="#30000000"/>
+                                </Canvas>
+                            </Grid>
+                        </Border>
+
+                        <!-- Vertical Hue Spectrum Bar -->
+                        <Border Grid.Column="2" CornerRadius="6" ClipToBounds="True" BorderBrush="#28FFFFFF" BorderThickness="1">
+                            <Grid x:Name="HueBar"
+                                  Cursor="SizeNS"
+                                  MouseLeftButtonDown="HueBar_MouseDown"
+                                  MouseMove="HueBar_MouseMove"
+                                  MouseLeftButtonUp="HueBar_MouseUp">
+                                <Rectangle>
+                                    <Rectangle.Fill>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                            <GradientStop Color="#FF0000" Offset="0.00"/>
+                                            <GradientStop Color="#FFFF00" Offset="0.17"/>
+                                            <GradientStop Color="#00FF00" Offset="0.33"/>
+                                            <GradientStop Color="#00FFFF" Offset="0.50"/>
+                                            <GradientStop Color="#0000FF" Offset="0.67"/>
+                                            <GradientStop Color="#FF00FF" Offset="0.83"/>
+                                            <GradientStop Color="#FF0000" Offset="1.00"/>
+                                        </LinearGradientBrush>
+                                    </Rectangle.Fill>
+                                </Rectangle>
+                                <Canvas IsHitTestVisible="False">
+                                    <Border x:Name="HueThumb"
+                                            Width="18"
+                                            Height="5"
+                                            CornerRadius="2"
+                                            Background="#FFFFFF"
+                                            BorderBrush="#90000000"
+                                            BorderThickness="1"/>
+                                </Canvas>
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                    <!-- Curated Harmonious Swatches -->
+                    <UniformGrid x:Name="SwatchGrid" Columns="8" Margin="0,0,0,8"/>
+
+                    <!-- Subtle Hex Footer -->
+                    <DockPanel>
+                        <Border x:Name="PopupColorBadge" Width="20" Height="20" CornerRadius="5" BorderBrush="#44FFFFFF" BorderThickness="1"/>
+                        <TextBox x:Name="HexInputBox"
+                                 Margin="8,0,0,0"
+                                 FontSize="11.5"
+                                 Padding="6,3"
+                                 Background="#222938"
+                                 Foreground="#CBD5E1"
+                                 BorderBrush="#354157"
+                                 BorderThickness="1"
+                                 CaretBrush="#FFFFFF"
+                                 KeyDown="HexInputBox_KeyDown"
+                                 LostFocus="HexInputBox_LostFocus"/>
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+        </Popup>
+    </Grid>
+</UserControl>
