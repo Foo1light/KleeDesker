@@ -279,14 +279,14 @@
         </Border>
 
         <!-- 8-Direction Resize Grips -->
-        <Thumb x:Name="ResizeLeft" Style="{StaticResource ResizeThumbStyle}" Width="5" HorizontalAlignment="Left" Cursor="SizeWE" DragDelta="ResizeLeft_DragDelta" DragCompleted="Resize_DragCompleted"/>
-        <Thumb x:Name="ResizeRight" Style="{StaticResource ResizeThumbStyle}" Width="5" HorizontalAlignment="Right" Cursor="SizeWE" DragDelta="ResizeRight_DragDelta" DragCompleted="Resize_DragCompleted"/>
-        <Thumb x:Name="ResizeTop" Style="{StaticResource ResizeThumbStyle}" Height="5" VerticalAlignment="Top" Cursor="SizeNS" DragDelta="ResizeTop_DragDelta" DragCompleted="Resize_DragCompleted"/>
-        <Thumb x:Name="ResizeBottom" Style="{StaticResource ResizeThumbStyle}" Height="5" VerticalAlignment="Bottom" Cursor="SizeNS" DragDelta="ResizeBottom_DragDelta" DragCompleted="Resize_DragCompleted"/>
+        <Thumb x:Name="ResizeLeft" Style="{StaticResource ResizeThumbStyle}" Width="5" HorizontalAlignment="Left" Cursor="SizeWE" DragStarted="Resize_DragStarted" DragDelta="ResizeLeft_DragDelta" DragCompleted="Resize_DragCompleted"/>
+        <Thumb x:Name="ResizeRight" Style="{StaticResource ResizeThumbStyle}" Width="5" HorizontalAlignment="Right" Cursor="SizeWE" DragStarted="Resize_DragStarted" DragDelta="ResizeRight_DragDelta" DragCompleted="Resize_DragCompleted"/>
+        <Thumb x:Name="ResizeTop" Style="{StaticResource ResizeThumbStyle}" Height="5" VerticalAlignment="Top" Cursor="SizeNS" DragStarted="Resize_DragStarted" DragDelta="ResizeTop_DragDelta" DragCompleted="Resize_DragCompleted"/>
+        <Thumb x:Name="ResizeBottom" Style="{StaticResource ResizeThumbStyle}" Height="5" VerticalAlignment="Bottom" Cursor="SizeNS" DragStarted="Resize_DragStarted" DragDelta="ResizeBottom_DragDelta" DragCompleted="Resize_DragCompleted"/>
 
-        <Thumb x:Name="ResizeTL" Style="{StaticResource ResizeThumbStyle}" Width="8" Height="8" HorizontalAlignment="Left" VerticalAlignment="Top" Cursor="SizeNWSE" DragDelta="ResizeTL_DragDelta" DragCompleted="Resize_DragCompleted"/>
-        <Thumb x:Name="ResizeTR" Style="{StaticResource ResizeThumbStyle}" Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Top" Cursor="SizeNESW" DragDelta="ResizeTR_DragDelta" DragCompleted="Resize_DragCompleted"/>
-        <Thumb x:Name="ResizeBL" Style="{StaticResource ResizeThumbStyle}" Width="8" Height="8" HorizontalAlignment="Left" VerticalAlignment="Bottom" Cursor="SizeNESW" DragDelta="ResizeBL_DragDelta" DragCompleted="Resize_DragCompleted"/>
-        <Thumb x:Name="ResizeBR" Style="{StaticResource ResizeThumbStyle}" Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Bottom" Cursor="SizeNWSE" DragDelta="ResizeBR_DragDelta" DragCompleted="Resize_DragCompleted"/>
+        <Thumb x:Name="ResizeTL" Style="{StaticResource ResizeThumbStyle}" Width="8" Height="8" HorizontalAlignment="Left" VerticalAlignment="Top" Cursor="SizeNWSE" DragStarted="Resize_DragStarted" DragDelta="ResizeTL_DragDelta" DragCompleted="Resize_DragCompleted"/>
+        <Thumb x:Name="ResizeTR" Style="{StaticResource ResizeThumbStyle}" Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Top" Cursor="SizeNESW" DragStarted="Resize_DragStarted" DragDelta="ResizeTR_DragDelta" DragCompleted="Resize_DragCompleted"/>
+        <Thumb x:Name="ResizeBL" Style="{StaticResource ResizeThumbStyle}" Width="8" Height="8" HorizontalAlignment="Left" VerticalAlignment="Bottom" Cursor="SizeNESW" DragStarted="Resize_DragStarted" DragDelta="ResizeBL_DragDelta" DragCompleted="Resize_DragCompleted"/>
+        <Thumb x:Name="ResizeBR" Style="{StaticResource ResizeThumbStyle}" Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Bottom" Cursor="SizeNWSE" DragStarted="Resize_DragStarted" DragDelta="ResizeBR_DragDelta" DragCompleted="Resize_DragCompleted"/>
     </Grid>
 </Window>

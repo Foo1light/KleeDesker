@@ -54,6 +54,11 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
     private Point _dragStartScreen;
     private double _dragStartLeft;
     private double _dragStartTop;
+    private Win32Native.POINT _resizeStartCursor;
+    private double _resizeStartLeft;
+    private double _resizeStartTop;
+    private double _resizeStartWidth;
+    private double _resizeStartHeight;
     private DateTime _lastTitleClickTime = DateTime.MinValue;
 
     private Point _itemDragStartPoint;
@@ -655,16 +660,16 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
         double rawTop = _dragStartTop + (current.Y - _dragStartScreen.Y) * dpiY;
 
         var cfg = _manager.Config;
-        var (snappedL, snappedT) = SnapService.SnapMove(
+        var snap = SnapService.SnapMoveWithGuides(
             rawLeft, rawTop, Width, Height,
             _manager.GetAllWorkAreas(),
             _manager.GetSiblingBoxRects(Config.Id),
-            cfg.SnapToGrid,
-            cfg.GridSnapSize,
             cfg.SnapToEdges);
 
-        Left = snappedL;
-        Top = snappedT;
+        Left = snap.Left;
+        Top = snap.Top;
+        if (cfg.SnapToEdges)
+            _manager.ShowAlignmentGuides(snap);
     }
 
     private void TitleBar_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
@@ -672,6 +677,7 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
         if (!_isDraggingWindow) return;
         _isDraggingWindow = false;
         TitleBarBorder.ReleaseMouseCapture();
+        _manager.HideAlignmentGuides();
 
         Config.Left = Left;
         Config.Top = Top;
@@ -1011,6 +1017,15 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
             }
         };
         menu.Items.Add(appearanceMi);
+
+        var applySizeMi = new MenuItem { Header = loc["ApplySizeToAll"] };
+        applySizeMi.Click += (_, _) =>
+        {
+            double targetW = Width;
+            double targetH = Config.IsCollapsed ? Config.ExpandedHeight : Height;
+            _manager.ApplySizeToAllBoxes(targetW, targetH);
+        };
+        menu.Items.Add(applySizeMi);
 
         if (Config.Type == FenceType.FolderPortal)
         {
@@ -1479,68 +1494,101 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
 
     #endregion
 
-    #region 8-Direction Resizing
+    public void ApplyUnifiedSize(double width, double height)
+    {
+        double w = Math.Max(MinBoxWidth, width);
+        double h = Math.Max(MinBoxHeight, height);
+        Width = w;
+        Config.Width = w;
+        Config.ExpandedHeight = h;
+        if (!Config.IsCollapsed)
+        {
+            Height = h;
+            Config.Height = h;
+        }
+        UpdateBackdropRegion();
+    }
 
-    private void ResizeLeft_DragDelta(object sender, DragDeltaEventArgs e)
+    #region 8-Direction Resizing with Smart Guides
+
+    private void Resize_DragStarted(object sender, DragStartedEventArgs e)
+    {
+        Win32Native.GetCursorPos(out _resizeStartCursor);
+        _resizeStartLeft = Left;
+        _resizeStartTop = Top;
+        _resizeStartWidth = Width;
+        _resizeStartHeight = Height;
+    }
+
+    private void ApplyResize(bool rLeft, bool rRight, bool rTop, bool rBottom)
     {
         if (Config.IsLocked) return;
-        double newW = Width - e.HorizontalChange;
-        if (newW >= MinBoxWidth)
+        if ((rTop || rBottom) && Config.IsCollapsed) return;
+
+        Win32Native.GetCursorPos(out var cur);
+        var source = PresentationSource.FromVisual(this);
+        double dpiX = source?.CompositionTarget?.TransformFromDevice.M11 ?? 1.0;
+        double dpiY = source?.CompositionTarget?.TransformFromDevice.M22 ?? 1.0;
+
+        double dx = (cur.X - _resizeStartCursor.X) * dpiX;
+        double dy = (cur.Y - _resizeStartCursor.Y) * dpiY;
+
+        double rawL = _resizeStartLeft;
+        double rawT = _resizeStartTop;
+        double rawW = _resizeStartWidth;
+        double rawH = _resizeStartHeight;
+
+        if (rRight)
         {
-            Left += e.HorizontalChange;
-            Width = newW;
+            rawW = Math.Max(MinBoxWidth, _resizeStartWidth + dx);
         }
-    }
-
-    private void ResizeRight_DragDelta(object sender, DragDeltaEventArgs e)
-    {
-        if (Config.IsLocked) return;
-        Width = Math.Max(MinBoxWidth, Width + e.HorizontalChange);
-    }
-
-    private void ResizeTop_DragDelta(object sender, DragDeltaEventArgs e)
-    {
-        if (Config.IsLocked || Config.IsCollapsed) return;
-        double newH = Height - e.VerticalChange;
-        if (newH >= MinBoxHeight)
+        else if (rLeft)
         {
-            Top += e.VerticalChange;
-            Height = newH;
+            double rightEdge = _resizeStartLeft + _resizeStartWidth;
+            rawW = Math.Max(MinBoxWidth, _resizeStartWidth - dx);
+            rawL = rightEdge - rawW;
         }
+
+        if (rBottom)
+        {
+            rawH = Math.Max(MinBoxHeight, _resizeStartHeight + dy);
+        }
+        else if (rTop)
+        {
+            double bottomEdge = _resizeStartTop + _resizeStartHeight;
+            rawH = Math.Max(MinBoxHeight, _resizeStartHeight - dy);
+            rawT = bottomEdge - rawH;
+        }
+
+        var snap = SnapService.SnapResizeWithGuides(
+            rawL, rawT, rawW, rawH,
+            rLeft, rRight, rTop, rBottom,
+            MinBoxWidth, MinBoxHeight,
+            _manager.GetSiblingBoxRects(Config.Id),
+            _manager.Config.SnapToEdges);
+
+        Left = snap.Left;
+        Top = snap.Top;
+        Width = snap.Width;
+        if (!Config.IsCollapsed)
+            Height = snap.Height;
+
+        if (_manager.Config.SnapToEdges)
+            _manager.ShowAlignmentGuides(snap);
     }
 
-    private void ResizeBottom_DragDelta(object sender, DragDeltaEventArgs e)
-    {
-        if (Config.IsLocked || Config.IsCollapsed) return;
-        Height = Math.Max(MinBoxHeight, Height + e.VerticalChange);
-    }
-
-    private void ResizeTL_DragDelta(object sender, DragDeltaEventArgs e)
-    {
-        ResizeLeft_DragDelta(sender, e);
-        ResizeTop_DragDelta(sender, e);
-    }
-
-    private void ResizeTR_DragDelta(object sender, DragDeltaEventArgs e)
-    {
-        ResizeRight_DragDelta(sender, e);
-        ResizeTop_DragDelta(sender, e);
-    }
-
-    private void ResizeBL_DragDelta(object sender, DragDeltaEventArgs e)
-    {
-        ResizeLeft_DragDelta(sender, e);
-        ResizeBottom_DragDelta(sender, e);
-    }
-
-    private void ResizeBR_DragDelta(object sender, DragDeltaEventArgs e)
-    {
-        ResizeRight_DragDelta(sender, e);
-        ResizeBottom_DragDelta(sender, e);
-    }
+    private void ResizeLeft_DragDelta(object sender, DragDeltaEventArgs e) => ApplyResize(true, false, false, false);
+    private void ResizeRight_DragDelta(object sender, DragDeltaEventArgs e) => ApplyResize(false, true, false, false);
+    private void ResizeTop_DragDelta(object sender, DragDeltaEventArgs e) => ApplyResize(false, false, true, false);
+    private void ResizeBottom_DragDelta(object sender, DragDeltaEventArgs e) => ApplyResize(false, false, false, true);
+    private void ResizeTL_DragDelta(object sender, DragDeltaEventArgs e) => ApplyResize(true, false, true, false);
+    private void ResizeTR_DragDelta(object sender, DragDeltaEventArgs e) => ApplyResize(false, true, true, false);
+    private void ResizeBL_DragDelta(object sender, DragDeltaEventArgs e) => ApplyResize(true, false, false, true);
+    private void ResizeBR_DragDelta(object sender, DragDeltaEventArgs e) => ApplyResize(false, true, false, true);
 
     private void Resize_DragCompleted(object sender, DragCompletedEventArgs e)
     {
+        _manager.HideAlignmentGuides();
         Config.Left = Left;
         Config.Top = Top;
         Config.Width = Width;

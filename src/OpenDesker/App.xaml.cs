@@ -86,6 +86,24 @@ public partial class App : Application
             confirmDlg.Show();
             confirmDlg.Close();
 
+            // Exercise AlignmentOverlayWindow + Tray icon resource
+            var overlay = new AlignmentOverlayWindow();
+            var snapRes = SnapService.SnapResizeWithGuides(
+                100, 100, 280, 220,
+                false, true, false, true, 180, 96,
+                new[] { new RectBox(420, 100, 280, 220) }, true);
+            overlay.ShowGuides(snapRes);
+            Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            overlay.ClearAndHide();
+            overlay.Close();
+
+            var icoStream = GetResourceStream(new Uri("pack://application:,,,/Assets/app.ico"));
+            if (icoStream == null) throw new InvalidOperationException("Missing app.ico resource");
+            using (var testIco = new System.Drawing.Icon(icoStream.Stream, new System.Drawing.Size(32, 32)))
+            {
+                if (testIco.Width != 32) throw new InvalidOperationException("Unexpected tray icon size");
+            }
+
             mgr.Config.HideNativeDesktopIcons = prevHide;
             mgr.Dispose();
             Shutdown(0);

@@ -27,6 +27,7 @@ public sealed class FenceManager : IDisposable
 
     private SettingsWindow? _settingsWindow;
     private QuickSearchWindow? _quickSearchWindow;
+    private AlignmentOverlayWindow? _alignmentOverlay;
 
     public DesktopHostService DesktopHost { get; }
     public AppConfig Config { get; private set; }
@@ -124,6 +125,26 @@ public sealed class FenceManager : IDisposable
         {
             w.ApplyAppearance();
         }
+    }
+
+    public void ShowAlignmentGuides(SnapResult result)
+    {
+        _alignmentOverlay ??= new AlignmentOverlayWindow();
+        _alignmentOverlay.ShowGuides(result);
+    }
+
+    public void HideAlignmentGuides()
+    {
+        _alignmentOverlay?.ClearAndHide();
+    }
+
+    public void ApplySizeToAllBoxes(double width, double height)
+    {
+        foreach (var w in _windows)
+        {
+            w.ApplyUnifiedSize(width, height);
+        }
+        SaveConfig();
     }
 
     public void ApplyBoxAppearanceToAll(
@@ -523,6 +544,7 @@ public sealed class FenceManager : IDisposable
 
     public void Dispose()
     {
+        _alignmentOverlay?.Close();
         _trayService.Dispose();
         _hotkeyService.Dispose();
         _watcherService.Dispose();

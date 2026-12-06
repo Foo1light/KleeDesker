@@ -20,6 +20,7 @@ internal static class Program
         Run("RuleEngine_AutoOrganizeCreatesNonOverlappingFences", TestAutoOrganize);
         Run("RuleEngine_WallpaperFirstLayoutKeepsCenterClear", TestWallpaperFirstLayout);
         Run("SnapService_SmoothDragAndMagneticEdgeSnap", TestSnapService);
+        Run("SnapService_GeneratesMoveAndResizeGuidesWithSizeMatch", TestSnapGuidesAndResize);
         Run("ConfigService_RoundTripsJsonAndImmersivePresets", TestConfigRoundTrip);
         Run("WallpaperService_AnalyzesDarkAndLightPalettes", TestWallpaperService);
         Run("HotkeyService_ParsesValidAndRejectsInvalidSpecs", TestHotkeyParsing);
@@ -176,6 +177,32 @@ internal static class Program
         // Snap beside sibling right + 14px gap (= 414) and aligned top (= 100)
         var (l2, t2) = SnapService.SnapMove(418, 103, 300, 200, workAreas, siblings, true, 12, true);
         Assert(Math.Abs(l2 - 414) < 0.01 && Math.Abs(t2 - 100) < 0.01, $"Expected snap to sibling (414,100), got ({l2},{t2})");
+    }
+
+    private static void TestSnapGuidesAndResize()
+    {
+        var workAreas = new[] { new RectBox(0, 0, 1920, 1040) };
+        var siblings = new[] { new RectBox(100, 100, 280, 220) };
+
+        var moveRes = SnapService.SnapMoveWithGuides(104, 338, 280, 200, workAreas, siblings, true);
+        Assert(Math.Abs(moveRes.Left - 100) < 0.01, "Expected flush left snap to 100");
+        Assert(Math.Abs(moveRes.Top - 334) < 0.01, "Expected 14px vertical gap snap below sibling (100+220+14=334)");
+        Assert(moveRes.Guides.Any(g => g.Orientation == GuideOrientation.Vertical && Math.Abs(g.Position - 100) < 0.1),
+            "Expected vertical alignment guide at X=100");
+        Assert(moveRes.Guides.Any(g => g.BadgeText == "14 px"),
+            "Expected 14 px spacing guide badge");
+
+        // Resize width near 280 and height near 220 -> should snap to exact sibling width & height
+        var resizeRes = SnapService.SnapResizeWithGuides(
+            500, 100, 284, 216,
+            resizeLeft: false, resizeRight: true, resizeTop: false, resizeBottom: true,
+            minWidth: 180, minHeight: 96,
+            siblings, snapToEdges: true);
+
+        Assert(Math.Abs(resizeRes.Width - 280) < 0.01, $"Expected equal-width snap to 280, got {resizeRes.Width}");
+        Assert(Math.Abs(resizeRes.Height - 220) < 0.01, $"Expected equal-height snap to 220, got {resizeRes.Height}");
+        Assert(resizeRes.SizeBadges.Any(b => b.Text.Contains("280") && b.Text.Contains("220")),
+            "Expected active size-match badge");
     }
 
     private static void TestConfigRoundTrip()
