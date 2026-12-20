@@ -174,14 +174,11 @@ public static class RuleEngine
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        // Remove stale entries from normal fences
+        // Remove stale entries and deduplicate across normal fences & sub-groups
         var normalFences = config.Fences.Where(f => f.Type == FenceType.Normal).ToList();
         foreach (var fence in normalFences)
         {
-            fence.Items = fence.Items
-                .Where(p => File.Exists(p) || Directory.Exists(p))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
+            fence.SanitizeItems(checkDiskExistence: true);
         }
 
         var grouped = new Dictionary<string, (List<string> Items, string? Color)>(StringComparer.OrdinalIgnoreCase);
@@ -202,11 +199,24 @@ public static class RuleEngine
             bucket.Items.Add(path);
         }
 
+        // Remember existing sub-group assignments so re-running AutoOrganize preserves user organization
+        var existingSubGroupByPath = new Dictionary<string, (string FenceTitle, string SubGroupId)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var fence in normalFences)
+        {
+            foreach (var sg in fence.SubGroups)
+            {
+                foreach (var p in sg.Items)
+                    existingSubGroupByPath.TryAdd(p, (fence.Title, sg.Id));
+            }
+        }
+
         // Remove paths from other normal fences before reassigning
         var pathSet = new HashSet<string>(validPaths, StringComparer.OrdinalIgnoreCase);
         foreach (var fence in normalFences)
         {
             fence.Items.RemoveAll(p => pathSet.Contains(p));
+            foreach (var sg in fence.SubGroups)
+                sg.Items.RemoveAll(p => pathSet.Contains(p));
         }
 
         int createdOrUpdated = 0;
@@ -235,8 +245,17 @@ public static class RuleEngine
 
             foreach (var p in kvp.Value.Items)
             {
-                if (!existing.Items.Contains(p, StringComparer.OrdinalIgnoreCase))
+                if (existingSubGroupByPath.TryGetValue(p, out var prev) &&
+                    prev.FenceTitle.Equals(existing.Title, StringComparison.OrdinalIgnoreCase) &&
+                    existing.SubGroups.FirstOrDefault(g => g.Id == prev.SubGroupId) is { } targetSg)
+                {
+                    if (!targetSg.Items.Contains(p, StringComparer.OrdinalIgnoreCase))
+                        targetSg.Items.Add(p);
+                }
+                else if (!existing.ContainsItem(p))
+                {
                     existing.Items.Add(p);
+                }
             }
             createdOrUpdated++;
         }

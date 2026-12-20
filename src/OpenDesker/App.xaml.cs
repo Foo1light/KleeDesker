@@ -78,6 +78,35 @@ public partial class App : Application
             Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
             boxDlg.Close();
 
+            // Exercise FenceWindow Tabs & Sections sub-group modes + BoxAppearanceDialog switcher
+            var subFence = new FenceConfig
+            {
+                Title = "Games",
+                Type = FenceType.Normal,
+                SubGroupViewMode = BoxSubGroupViewMode.Tabs,
+                SubGroups = new()
+                {
+                    new FenceSubGroup { Name = "单机游戏" },
+                    new FenceSubGroup { Name = "网游" }
+                }
+            };
+            var subWin = new FenceWindow(subFence, mgr, new Interop.ShellIconService());
+            subWin.Show();
+            subWin.RefreshItems();
+            Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+
+            subFence.SubGroupViewMode = BoxSubGroupViewMode.Sections;
+            subWin.RefreshItems();
+            Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+
+            var subBoxDlg = new BoxAppearanceDialog(subFence, mgr.Config);
+            if (subBoxDlg.SubGroupModePanel.Visibility != Visibility.Visible)
+                throw new InvalidOperationException("SubGroupModePanel should be visible when fence has sub-groups");
+            subBoxDlg.Show();
+            Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            subBoxDlg.Close();
+            subWin.Close();
+
             var inputDlg = new InputDialog("Test", "Prompt", "Value");
             inputDlg.Show();
             inputDlg.Close();

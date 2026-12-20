@@ -68,6 +68,43 @@
             <Setter Property="Opacity" Value="0"/>
             <Setter Property="Background" Value="Transparent"/>
         </Style>
+
+        <DataTemplate x:Key="DesktopItemCardTemplate">
+            <Border x:Name="ItemCard"
+                    Width="{Binding DataContext.TileWidth, RelativeSource={RelativeSource AncestorType=Window}}"
+                    Margin="{Binding DataContext.ItemMargin, RelativeSource={RelativeSource AncestorType=Window}}"
+                    Padding="4,6"
+                    CornerRadius="8"
+                    Background="Transparent"
+                    Cursor="Hand"
+                    ToolTip="{Binding TooltipText}"
+                    MouseEnter="ItemCard_MouseEnter"
+                    MouseLeave="ItemCard_MouseLeave"
+                    PreviewMouseLeftButtonDown="ItemCard_PreviewMouseLeftButtonDown"
+                    PreviewMouseMove="ItemCard_PreviewMouseMove"
+                    MouseRightButtonUp="ItemCard_MouseRightButtonUp">
+                <StackPanel HorizontalAlignment="Center">
+                    <Image Source="{Binding Icon}"
+                           Width="{Binding DataContext.EffectiveIconSize, RelativeSource={RelativeSource AncestorType=Window}}"
+                           Height="{Binding DataContext.EffectiveIconSize, RelativeSource={RelativeSource AncestorType=Window}}"
+                           RenderOptions.BitmapScalingMode="HighQuality"
+                           HorizontalAlignment="Center"
+                           Margin="0,0,0,4"/>
+                    <TextBlock Text="{Binding DisplayName}"
+                               Visibility="{Binding DataContext.LabelVisibility, RelativeSource={RelativeSource AncestorType=Window}}"
+                               Foreground="{Binding DataContext.EffectiveTextBrush, RelativeSource={RelativeSource AncestorType=Window}}"
+                               Effect="{Binding DataContext.LabelShadowEffect, RelativeSource={RelativeSource AncestorType=Window}}"
+                               FontSize="11.5"
+                               TextAlignment="Center"
+                               TextWrapping="Wrap"
+                               TextTrimming="CharacterEllipsis"
+                               MaxHeight="34"
+                               LineHeight="15"
+                               Margin="0,1,0,0"
+                               HorizontalAlignment="Center"/>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
     </Window.Resources>
 
     <Grid>
@@ -212,68 +249,130 @@
 
                 <!-- Body / Items Area -->
                 <Grid x:Name="BodyGrid" Grid.Row="2" MouseRightButtonUp="BodyGrid_MouseRightButtonUp">
-                    <ScrollViewer x:Name="ItemsScroller"
-                                  VerticalScrollBarVisibility="Hidden"
-                                  HorizontalScrollBarVisibility="Disabled"
-                                  Padding="8,4,6,8"
-                                  PreviewMouseLeftButtonDown="ItemsScroller_PreviewMouseLeftButtonDown">
-                        <ScrollViewer.Resources>
-                            <Style TargetType="ScrollBar" BasedOn="{StaticResource SlimScrollBar}"/>
-                        </ScrollViewer.Resources>
-                        <ItemsControl x:Name="ItemsList">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <WrapPanel Orientation="Horizontal"/>
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border x:Name="ItemCard"
-                                            Width="{Binding DataContext.TileWidth, RelativeSource={RelativeSource AncestorType=Window}}"
-                                            Margin="{Binding DataContext.ItemMargin, RelativeSource={RelativeSource AncestorType=Window}}"
-                                            Padding="4,6"
-                                            CornerRadius="8"
-                                            Background="Transparent"
-                                            Cursor="Hand"
-                                            ToolTip="{Binding TooltipText}"
-                                            MouseEnter="ItemCard_MouseEnter"
-                                            MouseLeave="ItemCard_MouseLeave"
-                                            PreviewMouseLeftButtonDown="ItemCard_PreviewMouseLeftButtonDown"
-                                            PreviewMouseMove="ItemCard_PreviewMouseMove"
-                                            MouseRightButtonUp="ItemCard_MouseRightButtonUp">
-                                        <StackPanel HorizontalAlignment="Center">
-                                            <Image Source="{Binding Icon}"
-                                                   Width="{Binding DataContext.EffectiveIconSize, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                   Height="{Binding DataContext.EffectiveIconSize, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                   RenderOptions.BitmapScalingMode="HighQuality"
-                                                   HorizontalAlignment="Center"
-                                                   Margin="0,0,0,4"/>
-                                            <TextBlock Text="{Binding DisplayName}"
-                                                       Visibility="{Binding DataContext.LabelVisibility, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                       Foreground="{Binding DataContext.EffectiveTextBrush, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                       Effect="{Binding DataContext.LabelShadowEffect, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                       FontSize="11.5"
-                                                       TextAlignment="Center"
-                                                       TextWrapping="Wrap"
-                                                       TextTrimming="CharacterEllipsis"
-                                                       MaxHeight="34"
-                                                       LineHeight="15"
-                                                       Margin="0,1,0,0"
-                                                       HorizontalAlignment="Center"/>
-                                        </StackPanel>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
 
-                    <TextBlock x:Name="EmptyHintText"
-                               HorizontalAlignment="Center"
-                               VerticalAlignment="Center"
-                               Opacity="0.45"
-                               FontSize="12"
-                               IsHitTestVisible="False"
-                               Visibility="Collapsed"/>
+                    <!-- Compact Pill Tabs (Tabs mode) -->
+                    <Border x:Name="SubGroupTabBar"
+                            Grid.Row="0"
+                            Visibility="Collapsed"
+                            Padding="8,2,8,4">
+                        <WrapPanel x:Name="SubGroupTabsPanel" Orientation="Horizontal"/>
+                    </Border>
+
+                    <Grid Grid.Row="1">
+                        <ScrollViewer x:Name="ItemsScroller"
+                                      VerticalScrollBarVisibility="Hidden"
+                                      HorizontalScrollBarVisibility="Disabled"
+                                      Padding="8,4,6,8">
+                            <ScrollViewer.Resources>
+                                <Style TargetType="ScrollBar" BasedOn="{StaticResource SlimScrollBar}"/>
+                            </ScrollViewer.Resources>
+                            <Grid>
+                                <ItemsControl x:Name="ItemsList" ItemTemplate="{StaticResource DesktopItemCardTemplate}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel Orientation="Horizontal"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                </ItemsControl>
+
+                                <ItemsControl x:Name="SectionsList" Visibility="Collapsed">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Orientation="Vertical"/>
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border x:Name="SectionContainer"
+                                                    Margin="0,2,0,6"
+                                                    Padding="3,2,3,4"
+                                                    CornerRadius="8"
+                                                    Background="Transparent"
+                                                    BorderThickness="1"
+                                                    BorderBrush="Transparent"
+                                                    AllowDrop="True"
+                                                    DragOver="SectionContainer_DragOver"
+                                                    DragLeave="SectionContainer_DragLeave"
+                                                    Drop="SectionContainer_Drop">
+                                                <StackPanel>
+                                                    <Border x:Name="SectionHeader"
+                                                            Background="Transparent"
+                                                            CornerRadius="6"
+                                                            Padding="4,3"
+                                                            Cursor="Hand"
+                                                            MouseLeftButtonUp="SectionHeader_MouseLeftButtonUp"
+                                                            MouseRightButtonUp="SectionHeader_MouseRightButtonUp">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="Auto"/>
+                                                                <ColumnDefinition Width="Auto"/>
+                                                                <ColumnDefinition Width="*"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock Grid.Column="0"
+                                                                       Text="{Binding ChevronGlyph}"
+                                                                       FontSize="10"
+                                                                       Opacity="0.72"
+                                                                       VerticalAlignment="Center"
+                                                                       Margin="0,0,5,0"
+                                                                       Foreground="{Binding DataContext.EffectiveTextBrush, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding Title}"
+                                                                           FontSize="11.5"
+                                                                           FontWeight="SemiBold"
+                                                                           Foreground="{Binding DataContext.EffectiveTextBrush, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                           Effect="{Binding DataContext.LabelShadowEffect, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                                                <TextBlock Text="{Binding CountDisplay}"
+                                                                           FontSize="10.5"
+                                                                           Opacity="0.55"
+                                                                           Margin="5,1,0,0"
+                                                                           Foreground="{Binding DataContext.EffectiveTextBrush, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                                            </StackPanel>
+                                                            <Border Grid.Column="2"
+                                                                    Height="1"
+                                                                    Margin="8,1,2,0"
+                                                                    VerticalAlignment="Center"
+                                                                    Opacity="0.16"
+                                                                    Background="{Binding DataContext.EffectiveTextBrush, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                                        </Grid>
+                                                    </Border>
+                                                    <ItemsControl x:Name="SectionItemsControl"
+                                                                  Margin="0,2,0,0"
+                                                                  ItemsSource="{Binding Items}"
+                                                                  Visibility="{Binding ItemsVisibility}"
+                                                                  ItemTemplate="{StaticResource DesktopItemCardTemplate}">
+                                                        <ItemsControl.ItemsPanel>
+                                                            <ItemsPanelTemplate>
+                                                                <WrapPanel Orientation="Horizontal"/>
+                                                            </ItemsPanelTemplate>
+                                                        </ItemsControl.ItemsPanel>
+                                                    </ItemsControl>
+                                                    <TextBlock Text="{Binding DataContext.EmptySectionDropHintText, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                               Visibility="{Binding EmptyDropHintVisibility}"
+                                                               Foreground="{Binding DataContext.EffectiveTextBrush, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                               Opacity="0.45"
+                                                               FontSize="10.5"
+                                                               Margin="10,6,0,4"
+                                                               IsHitTestVisible="False"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Grid>
+                        </ScrollViewer>
+
+                        <TextBlock x:Name="EmptyHintText"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"
+                                   Opacity="0.45"
+                                   FontSize="12"
+                                   IsHitTestVisible="False"
+                                   Visibility="Collapsed"/>
+                    </Grid>
                 </Grid>
             </Grid>
         </Border>

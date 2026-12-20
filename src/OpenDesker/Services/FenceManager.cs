@@ -127,6 +127,17 @@ public sealed class FenceManager : IDisposable
         }
     }
 
+    public void ClearSelectionExcept(string excludeFenceId)
+    {
+        foreach (var w in _windows)
+        {
+            if (w.Config.Id != excludeFenceId)
+            {
+                w.ClearSelection();
+            }
+        }
+    }
+
     public void ShowAlignmentGuides(SnapResult result)
     {
         _alignmentOverlay ??= new AlignmentOverlayWindow();
@@ -158,7 +169,8 @@ public sealed class FenceManager : IDisposable
         double? borderOpacity,
         BoxTitleAlignment? titleAlign,
         BoxTitleVisibility? titleVis,
-        double? titleFontSize)
+        double? titleFontSize,
+        BoxSubGroupViewMode? subGroupViewMode = null)
     {
         if (!string.IsNullOrWhiteSpace(bgColor)) Config.DefaultBackgroundColor = bgColor;
         if (!string.IsNullOrWhiteSpace(titleBarColor)) Config.DefaultTitleBarColor = titleBarColor;
@@ -193,9 +205,19 @@ public sealed class FenceManager : IDisposable
             f.TitleAlignmentOverride = null;
             f.TitleVisibilityOverride = null;
             f.TitleFontSize = null;
+            if (subGroupViewMode.HasValue && f.Type == FenceType.Normal)
+                f.SubGroupViewMode = subGroupViewMode.Value;
         }
 
         ApplyAppearanceToAll();
+        if (subGroupViewMode.HasValue)
+        {
+            foreach (var w in _windows)
+            {
+                if (w.Config.Type == FenceType.Normal && w.Config.SubGroups.Count > 0)
+                    w.RefreshItems();
+            }
+        }
         SaveConfig();
     }
 
@@ -298,7 +320,12 @@ public sealed class FenceManager : IDisposable
         SaveConfig();
     }
 
-    public void MoveItemBetweenFences(string sourceFenceId, string targetFenceId, string filePath)
+    public void MoveItemBetweenFences(
+        string sourceFenceId,
+        string targetFenceId,
+        string filePath,
+        string? targetSubGroupId = null,
+        int? insertIndex = null)
     {
         var src = _windows.FirstOrDefault(w => w.Config.Id == sourceFenceId);
         var dst = _windows.FirstOrDefault(w => w.Config.Id == targetFenceId);
@@ -306,13 +333,11 @@ public sealed class FenceManager : IDisposable
 
         if (src != null && src.Config.Type == FenceType.Normal)
         {
-            src.Config.Items.RemoveAll(p => p.Equals(filePath, StringComparison.OrdinalIgnoreCase));
+            src.Config.RemoveItemFromAll(filePath);
             src.RefreshItems();
         }
 
-        if (!dst.Config.Items.Contains(filePath, StringComparer.OrdinalIgnoreCase))
-            dst.Config.Items.Add(filePath);
-
+        dst.Config.MoveItemToSubGroup(filePath, targetSubGroupId, insertIndex);
         dst.RefreshItems();
         SaveConfig();
     }
@@ -445,6 +470,14 @@ public sealed class FenceManager : IDisposable
                     if ((File.Exists(p) || Directory.Exists(p)) && seen.Add(p))
                         yield return (fence.Title, p);
                 }
+                foreach (var sg in fence.SubGroups)
+                {
+                    foreach (var p in sg.Items)
+                    {
+                        if ((File.Exists(p) || Directory.Exists(p)) && seen.Add(p))
+                            yield return ($"{fence.Title} · {sg.Name}", p);
+                    }
+                }
             }
             else if (fence.Type == FenceType.FolderPortal && !string.IsNullOrEmpty(fence.FolderPath) && Directory.Exists(fence.FolderPath))
             {
@@ -472,8 +505,8 @@ public sealed class FenceManager : IDisposable
         if (!Config.AutoRouteNewDesktopFiles) return;
         if (!File.Exists(fullPath) && !Directory.Exists(fullPath)) return;
 
-        // Skip if already present in any normal box
-        if (Config.Fences.Any(f => f.Type == FenceType.Normal && f.Items.Contains(fullPath, StringComparer.OrdinalIgnoreCase)))
+        // Skip if already present in any normal box (including sub-groups)
+        if (Config.Fences.Any(f => f.Type == FenceType.Normal && f.ContainsItem(fullPath)))
             return;
 
         bool isDir = Directory.Exists(fullPath);
@@ -511,8 +544,7 @@ public sealed class FenceManager : IDisposable
         bool anyChanged = false;
         foreach (var w in _windows.Where(w => w.Config.Type == FenceType.Normal))
         {
-            int removed = w.Config.Items.RemoveAll(p => p.Equals(fullPath, StringComparison.OrdinalIgnoreCase));
-            if (removed > 0)
+            if (w.Config.RemoveItemFromAll(fullPath))
             {
                 w.RefreshItems();
                 anyChanged = true;
@@ -527,10 +559,8 @@ public sealed class FenceManager : IDisposable
         bool anyChanged = false;
         foreach (var w in _windows.Where(w => w.Config.Type == FenceType.Normal))
         {
-            int idx = w.Config.Items.FindIndex(p => p.Equals(oldPath, StringComparison.OrdinalIgnoreCase));
-            if (idx >= 0)
+            if (w.Config.RenameItemInAll(oldPath, newPath))
             {
-                w.Config.Items[idx] = newPath;
                 w.RefreshItems();
                 anyChanged = true;
             }

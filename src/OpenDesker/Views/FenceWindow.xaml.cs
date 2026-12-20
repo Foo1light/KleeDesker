@@ -26,6 +26,7 @@ internal sealed class FenceDragPayload
 {
     public string SourceFenceId { get; init; } = string.Empty;
     public FenceType SourceFenceType { get; init; }
+    public string? SourceSubGroupId { get; init; }
     public string FilePath { get; init; } = string.Empty;
 }
 
@@ -39,6 +40,7 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
     private const double TitleBarHeight = 34;
     private const double MinBoxWidth = 180;
     private const double MinBoxHeight = 96;
+    private const string UngroupedTabSentinel = "__ungrouped__";
 
     private static readonly DropShadowEffect SharedTextShadow = CreateFrozenShadow();
 
@@ -66,10 +68,17 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
     private DesktopItemViewModel? _selectedItem;
     private DateTime _lastItemClickTime = DateTime.MinValue;
     private string? _lastClickedPath;
+    private DateTime _lastTabClickTime = DateTime.MinValue;
+    private string? _lastClickedTabId;
+    private bool _isUngroupedSectionCollapsed;
+    private bool _lastAppearanceIsLight;
     private bool _isContextMenuOpen;
 
     public FenceConfig Config { get; }
     public ObservableCollection<DesktopItemViewModel> Items { get; } = new();
+    public ObservableCollection<FenceSectionViewModel> Sections { get; } = new();
+    public string EmptySectionDropHintText => LocalizationService.Instance["EmptySectionDropHint"];
+    private bool HasSubGroups => Config.Type == FenceType.Normal && Config.SubGroups.Count > 0;
 
     private int _effectiveIconSize = 48;
     public int EffectiveIconSize
@@ -141,6 +150,7 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
         _manager = manager;
         _iconService = iconService;
         ItemsList.ItemsSource = Items;
+        SectionsList.ItemsSource = Sections;
 
         _rollupCollapseTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) };
         _rollupCollapseTimer.Tick += (_, _) =>
@@ -165,6 +175,14 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
 
         Loaded += FenceWindow_Loaded;
         SizeChanged += FenceWindow_SizeChanged;
+        PreviewMouseLeftButtonDown += FenceWindow_PreviewMouseLeftButtonDown;
+        Deactivated += (_, _) =>
+        {
+            if (!_isContextMenuOpen)
+            {
+                SelectItem(null);
+            }
+        };
         Closed += (_, _) => StopPortalWatcher();
     }
 
@@ -263,6 +281,8 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
         }
 
         bool isLight = (bgColor.R * 0.299 + bgColor.G * 0.587 + bgColor.B * 0.114) > 155;
+        _lastAppearanceIsLight = isLight;
+        OnPropertyChanged(nameof(EmptySectionDropHintText));
 
         // Title Font Size, Alignment (Left / Center / Right) & Visibility (Always / OnHover / Hidden)
         double titleFontSize = Math.Clamp(Config.TitleFontSize ?? global.TitleFontSize, 10, 20);
@@ -336,6 +356,7 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
         LabelVisibility = global.ShowItemLabels ? Visibility.Visible : Visibility.Collapsed;
         double pad = Math.Clamp(global.ContentPadding, 2, 20);
         ItemsScroller.Padding = new Thickness(pad, 4, pad, pad);
+        SubGroupTabBar.Padding = new Thickness(pad, 2, pad, 4);
         double spacing = Math.Clamp(global.ItemSpacing, 0, 14);
         ItemMargin = new Thickness(spacing / 2.0);
 
@@ -373,10 +394,22 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
         {
             foreach (var item in Items)
                 item.DisplayName = ShellIconService.GetDisplayName(item.FullPath, global.ShowFileExtensions);
+            foreach (var sec in Sections)
+            {
+                foreach (var item in sec.Items)
+                    item.DisplayName = ShellIconService.GetDisplayName(item.FullPath, global.ShowFileExtensions);
+            }
+        }
+
+        if (HasSubGroups && Config.SubGroupViewMode == BoxSubGroupViewMode.Tabs)
+        {
+            RebuildSubGroupTabBar();
         }
 
         TitleTextBlock.Text = GetEffectiveTitle();
-        EmptyHintText.Text = LocalizationService.Instance["EmptyBoxHint"];
+        EmptyHintText.Text = (HasSubGroups && Config.SubGroupViewMode == BoxSubGroupViewMode.Tabs && Config.ActiveSubGroupId != null)
+            ? LocalizationService.Instance["EmptySubGroupHint"]
+            : LocalizationService.Instance["EmptyBoxHint"];
         PortalBadgePath.Visibility = Config.Type == FenceType.FolderPortal ? Visibility.Visible : Visibility.Collapsed;
 
         bool useBlur = global.EnableBlur && !_isDraggingWindow && !isZenIdle;
@@ -452,15 +485,38 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
         return Config.Title;
     }
 
+    private DesktopItemViewModel CreateItemViewModel(string path, string? subGroupId, bool showExt, int iconSize)
+    {
+        bool isDir = Directory.Exists(path);
+        string ext = Path.GetExtension(path);
+        bool isShortcut = !isDir && (ext.Equals(".lnk", StringComparison.OrdinalIgnoreCase) || ext.Equals(".url", StringComparison.OrdinalIgnoreCase));
+        return new DesktopItemViewModel
+        {
+            FullPath = path,
+            SubGroupId = subGroupId,
+            IsDirectory = isDir,
+            IsShortcut = isShortcut,
+            DisplayName = ShellIconService.GetDisplayName(path, showExt),
+            TooltipText = path,
+            Icon = _iconService.GetIcon(path, iconSize)
+        };
+    }
+
     public void RefreshItems()
     {
         Items.Clear();
+        Sections.Clear();
+        _selectedItem = null;
+
         bool showExt = _manager.Config.ShowFileExtensions;
         int iconSize = EffectiveIconSize;
 
-        IEnumerable<string> rawPaths;
         if (Config.Type == FenceType.FolderPortal)
         {
+            SubGroupTabBar.Visibility = Visibility.Collapsed;
+            ItemsList.Visibility = Visibility.Visible;
+            SectionsList.Visibility = Visibility.Collapsed;
+
             string? dir = _currentPortalDirectory ?? Config.FolderPath;
             if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir))
             {
@@ -469,6 +525,7 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
                 return;
             }
 
+            IEnumerable<string> rawPaths;
             try
             {
                 rawPaths = Directory.EnumerateFileSystemEntries(dir)
@@ -479,34 +536,375 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
             {
                 rawPaths = Array.Empty<string>();
             }
+
+            foreach (var path in ApplySorting(rawPaths))
+            {
+                Items.Add(CreateItemViewModel(path, null, showExt, iconSize));
+            }
         }
         else
         {
-            Config.Items.RemoveAll(p => !File.Exists(p) && !Directory.Exists(p));
-            rawPaths = Config.Items;
-        }
+            Config.SanitizeItems(checkDiskExistence: true);
 
-        var sorted = ApplySorting(rawPaths);
-
-        foreach (var path in sorted)
-        {
-            bool isDir = Directory.Exists(path);
-            string ext = Path.GetExtension(path);
-            bool isShortcut = !isDir && (ext.Equals(".lnk", StringComparison.OrdinalIgnoreCase) || ext.Equals(".url", StringComparison.OrdinalIgnoreCase));
-            Items.Add(new DesktopItemViewModel
+            if (!HasSubGroups)
             {
-                FullPath = path,
-                IsDirectory = isDir,
-                IsShortcut = isShortcut,
-                DisplayName = ShellIconService.GetDisplayName(path, showExt),
-                TooltipText = path,
-                Icon = _iconService.GetIcon(path, iconSize)
-            });
+                SubGroupTabBar.Visibility = Visibility.Collapsed;
+                ItemsList.Visibility = Visibility.Visible;
+                SectionsList.Visibility = Visibility.Collapsed;
+
+                foreach (var path in ApplySorting(Config.Items))
+                {
+                    Items.Add(CreateItemViewModel(path, null, showExt, iconSize));
+                }
+            }
+            else if (Config.SubGroupViewMode == BoxSubGroupViewMode.Tabs)
+            {
+                SubGroupTabBar.Visibility = Visibility.Visible;
+                ItemsList.Visibility = Visibility.Visible;
+                SectionsList.Visibility = Visibility.Collapsed;
+
+                if (string.IsNullOrEmpty(Config.ActiveSubGroupId))
+                {
+                    var allPaths = Config.GetAllItems().ToList();
+                    foreach (var path in ApplySorting(allPaths))
+                    {
+                        Items.Add(CreateItemViewModel(path, Config.FindItemSubGroupId(path), showExt, iconSize));
+                    }
+                }
+                else if (Config.ActiveSubGroupId == UngroupedTabSentinel)
+                {
+                    foreach (var path in ApplySorting(Config.Items))
+                    {
+                        Items.Add(CreateItemViewModel(path, null, showExt, iconSize));
+                    }
+                }
+                else
+                {
+                    var activeGroup = Config.SubGroups.FirstOrDefault(g => g.Id == Config.ActiveSubGroupId);
+                    if (activeGroup != null)
+                    {
+                        foreach (var path in ApplySorting(activeGroup.Items))
+                        {
+                            Items.Add(CreateItemViewModel(path, activeGroup.Id, showExt, iconSize));
+                        }
+                    }
+                }
+
+                RebuildSubGroupTabBar();
+            }
+            else
+            {
+                SubGroupTabBar.Visibility = Visibility.Collapsed;
+                ItemsList.Visibility = Visibility.Collapsed;
+                SectionsList.Visibility = Visibility.Visible;
+
+                foreach (var sg in Config.SubGroups)
+                {
+                    var section = new FenceSectionViewModel
+                    {
+                        SubGroupId = sg.Id,
+                        Title = sg.Name,
+                        IsCollapsed = sg.IsCollapsed
+                    };
+                    foreach (var path in ApplySorting(sg.Items))
+                    {
+                        section.Items.Add(CreateItemViewModel(path, sg.Id, showExt, iconSize));
+                    }
+                    section.NotifyItemsChanged();
+                    Sections.Add(section);
+                }
+
+                if (Config.Items.Count > 0)
+                {
+                    var ungrouped = new FenceSectionViewModel
+                    {
+                        SubGroupId = null,
+                        Title = LocalizationService.Instance["TabUngrouped"],
+                        IsCollapsed = _isUngroupedSectionCollapsed
+                    };
+                    foreach (var path in ApplySorting(Config.Items))
+                    {
+                        ungrouped.Items.Add(CreateItemViewModel(path, null, showExt, iconSize));
+                    }
+                    ungrouped.NotifyItemsChanged();
+                    Sections.Add(ungrouped);
+                }
+            }
         }
 
         UpdateCountsAndEmptyHint();
         UpdatePortalUpButton();
         Dispatcher.BeginInvoke(UpdateCenteredTitlePosition, DispatcherPriority.Loaded);
+    }
+
+    private void RebuildSubGroupTabBar()
+    {
+        SubGroupTabsPanel.Children.Clear();
+        if (!HasSubGroups || Config.SubGroupViewMode != BoxSubGroupViewMode.Tabs)
+            return;
+
+        var loc = LocalizationService.Instance;
+        var global = _manager.Config;
+        bool isLight = _lastAppearanceIsLight;
+        bool rawHover = _isHovered || _isContextMenuOpen;
+
+        Brush GetIdleBg() => new SolidColorBrush(isLight
+            ? Color.FromArgb(24, 15, 23, 42)
+            : Color.FromArgb(26, 255, 255, 255));
+        Brush GetIdleBorder() => new SolidColorBrush(isLight
+            ? Color.FromArgb(30, 15, 23, 42)
+            : Color.FromArgb(28, 255, 255, 255));
+        Brush GetHoverBg() => new SolidColorBrush(isLight
+            ? Color.FromArgb(44, 15, 23, 42)
+            : Color.FromArgb(52, 255, 255, 255));
+        Brush GetActiveBg() => new SolidColorBrush(isLight
+            ? Color.FromArgb(46, 38, 96, 200)
+            : Color.FromArgb(195, 38, 96, 200));
+        Brush GetActiveBorder() => new SolidColorBrush(isLight
+            ? Color.FromArgb(145, 38, 96, 200)
+            : Color.FromArgb(180, 96, 165, 250));
+        Brush GetDropBg() => new SolidColorBrush(Color.FromArgb(120, 38, 96, 200));
+        Brush GetDropBorder() => new SolidColorBrush(Color.FromArgb(230, 96, 165, 250));
+
+        Border CreateTabPill(string label, string? tabId, FenceSubGroup? subGroup, string? tooltip)
+        {
+            bool isActive = Config.ActiveSubGroupId == tabId;
+            var txt = new TextBlock
+            {
+                Text = label,
+                FontSize = 11.5,
+                FontWeight = isActive ? FontWeights.SemiBold : FontWeights.Normal,
+                Foreground = EffectiveTextBrush,
+                Effect = LabelShadowEffect,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+
+            var pill = new Border
+            {
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(9, 2.5, 9, 2.5),
+                Margin = new Thickness(0, 0, 5, 3),
+                BorderThickness = new Thickness(1),
+                Background = isActive ? GetActiveBg() : GetIdleBg(),
+                BorderBrush = isActive ? GetActiveBorder() : GetIdleBorder(),
+                Cursor = Cursors.Hand,
+                ToolTip = tooltip,
+                AllowDrop = true,
+                Child = txt
+            };
+
+            pill.MouseEnter += (_, _) =>
+            {
+                if (!isActive) pill.Background = GetHoverBg();
+            };
+            pill.MouseLeave += (_, _) =>
+            {
+                pill.Background = isActive ? GetActiveBg() : GetIdleBg();
+                pill.BorderBrush = isActive ? GetActiveBorder() : GetIdleBorder();
+            };
+
+            pill.MouseLeftButtonUp += (_, e) =>
+            {
+                if (subGroup != null)
+                {
+                    var now = DateTime.UtcNow;
+                    if (_lastClickedTabId == subGroup.Id &&
+                        (now - _lastTabClickTime).TotalMilliseconds <= Win32Native.GetDoubleClickTime())
+                    {
+                        _lastTabClickTime = DateTime.MinValue;
+                        _lastClickedTabId = null;
+                        RenameSubGroupPrompt(subGroup);
+                        e.Handled = true;
+                        return;
+                    }
+                    _lastTabClickTime = now;
+                    _lastClickedTabId = subGroup.Id;
+                }
+                else
+                {
+                    _lastTabClickTime = DateTime.MinValue;
+                    _lastClickedTabId = null;
+                }
+
+                if (Config.ActiveSubGroupId != tabId)
+                {
+                    Config.ActiveSubGroupId = tabId;
+                    RefreshItems();
+                    _manager.SaveConfig();
+                }
+                e.Handled = true;
+            };
+
+            pill.MouseRightButtonUp += (_, e) =>
+            {
+                if (subGroup != null)
+                {
+                    OpenSubGroupContextMenu(subGroup);
+                    e.Handled = true;
+                }
+            };
+
+            bool CanAcceptDrop(DragEventArgs args)
+            {
+                var internalDrag = DragContext.ActivePayload;
+                bool hasFiles = args.Data.GetDataPresent(DataFormats.FileDrop);
+                if (internalDrag == null && !hasFiles) return false;
+                if (internalDrag != null && internalDrag.SourceFenceId == Config.Id && tabId == null)
+                    return false;
+                return true;
+            }
+
+            pill.DragOver += (_, e) =>
+            {
+                if (!CanAcceptDrop(e))
+                {
+                    e.Effects = DragDropEffects.None;
+                    return;
+                }
+                pill.Background = GetDropBg();
+                pill.BorderBrush = GetDropBorder();
+                e.Effects = e.KeyStates.HasFlag(DragDropKeyStates.ControlKey)
+                    ? DragDropEffects.Copy
+                    : DragDropEffects.Move;
+                e.Handled = true;
+            };
+
+            pill.DragLeave += (_, _) =>
+            {
+                pill.Background = isActive ? GetActiveBg() : GetIdleBg();
+                pill.BorderBrush = isActive ? GetActiveBorder() : GetIdleBorder();
+            };
+
+            pill.Drop += (_, e) =>
+            {
+                pill.Background = isActive ? GetActiveBg() : GetIdleBg();
+                pill.BorderBrush = isActive ? GetActiveBorder() : GetIdleBorder();
+                if (!CanAcceptDrop(e)) return;
+
+                e.Handled = true;
+                string? targetSubGroupId = tabId == UngroupedTabSentinel ? null : tabId;
+                var internalDrag = DragContext.ActivePayload;
+                if (internalDrag != null)
+                {
+                    if (internalDrag.SourceFenceId == Config.Id)
+                    {
+                        if (tabId != null)
+                        {
+                            Config.MoveItemToSubGroup(internalDrag.FilePath, targetSubGroupId);
+                            RefreshItems();
+                            _manager.SaveConfig();
+                        }
+                    }
+                    else
+                    {
+                        _manager.MoveItemBetweenFences(internalDrag.SourceFenceId, Config.Id, internalDrag.FilePath, targetSubGroupId);
+                    }
+                    return;
+                }
+
+                if (e.Data.GetDataPresent(DataFormats.FileDrop) &&
+                    e.Data.GetData(DataFormats.FileDrop) is string[] files)
+                {
+                    bool changed = false;
+                    foreach (var p in files)
+                    {
+                        if (File.Exists(p) || Directory.Exists(p))
+                        {
+                            Config.MoveItemToSubGroup(p, targetSubGroupId);
+                            changed = true;
+                        }
+                    }
+                    if (changed)
+                    {
+                        RefreshItems();
+                        _manager.SaveConfig();
+                    }
+                }
+            };
+
+            return pill;
+        }
+
+        SubGroupTabsPanel.Children.Add(CreateTabPill(
+            loc["TabAll"],
+            null,
+            null,
+            $"{loc["TabAll"]} ({Config.TotalItemCount()})"));
+
+        if (Config.Items.Count > 0)
+        {
+            SubGroupTabsPanel.Children.Add(CreateTabPill(
+                loc["TabUngrouped"],
+                UngroupedTabSentinel,
+                null,
+                $"{loc["TabUngrouped"]} ({Config.Items.Count})"));
+        }
+
+        foreach (var sg in Config.SubGroups)
+        {
+            SubGroupTabsPanel.Children.Add(CreateTabPill(
+                sg.Name,
+                sg.Id,
+                sg,
+                $"{sg.Name} ({sg.Items.Count})"));
+        }
+
+        var addTxt = new TextBlock
+        {
+            Text = "+",
+            FontSize = 12,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = EffectiveTextBrush,
+            Effect = LabelShadowEffect,
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+        var addPill = new Border
+        {
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(8, 2, 8, 2),
+            Margin = new Thickness(0, 0, 0, 3),
+            BorderThickness = new Thickness(1),
+            Background = GetIdleBg(),
+            BorderBrush = GetIdleBorder(),
+            Opacity = (global.HideControlsUntilHover && !rawHover) ? 0.42 : 0.92,
+            Cursor = Cursors.Hand,
+            ToolTip = loc["NewSubGroup"],
+            Child = addTxt
+        };
+        addPill.MouseEnter += (_, _) =>
+        {
+            addPill.Background = GetHoverBg();
+            addPill.Opacity = 0.95;
+        };
+        addPill.MouseLeave += (_, _) =>
+        {
+            addPill.Background = GetIdleBg();
+            addPill.Opacity = (global.HideControlsUntilHover && !(_isHovered || _isContextMenuOpen)) ? 0.42 : 0.92;
+        };
+        addPill.MouseLeftButtonUp += (_, e) =>
+        {
+            CreateSubGroupPrompt();
+            e.Handled = true;
+        };
+        SubGroupTabsPanel.Children.Add(addPill);
+    }
+
+    private static IEnumerable<T> FindVisualChildren<T>(DependencyObject? root) where T : DependencyObject
+    {
+        if (root == null) yield break;
+        if (root is not Visual && root is not System.Windows.Media.Media3D.Visual3D) yield break;
+
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T match)
+                yield return match;
+
+            foreach (var nested in FindVisualChildren<T>(child))
+                yield return nested;
+        }
     }
 
     private void UpdateCenteredTitlePosition()
@@ -522,29 +920,25 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
 
         double targetCenterInGrid = HeaderInnerGrid.ActualWidth / 2.0;
 
-        if (Items.Count > 0 && ItemsList.ActualWidth > 0)
+        double minLeft = double.MaxValue;
+        double maxRight = double.MinValue;
+        int checkedCount = 0;
+        foreach (var card in FindVisualChildren<Border>(ItemsScroller))
         {
-            double minLeft = double.MaxValue;
-            double maxRight = double.MinValue;
-            int checkedCount = Math.Min(Items.Count, 24);
-            for (int i = 0; i < checkedCount; i++)
+            if (card.Name != "ItemCard" || !card.IsVisible || card.ActualWidth <= 0) continue;
+            try
             {
-                if (ItemsList.ItemContainerGenerator.ContainerFromIndex(i) is FrameworkElement container && container.ActualWidth > 0)
-                {
-                    try
-                    {
-                        var topLeft = container.TransformToAncestor(HeaderInnerGrid).Transform(new Point(0, 0));
-                        minLeft = Math.Min(minLeft, topLeft.X);
-                        maxRight = Math.Max(maxRight, topLeft.X + container.ActualWidth);
-                    }
-                    catch { }
-                }
+                var topLeft = card.TransformToAncestor(HeaderInnerGrid).Transform(new Point(0, 0));
+                minLeft = Math.Min(minLeft, topLeft.X);
+                maxRight = Math.Max(maxRight, topLeft.X + card.ActualWidth);
+                if (++checkedCount >= 24) break;
             }
+            catch { }
+        }
 
-            if (minLeft < maxRight)
-            {
-                targetCenterInGrid = (minLeft + maxRight) / 2.0;
-            }
+        if (minLeft < maxRight)
+        {
+            targetCenterInGrid = (minLeft + maxRight) / 2.0;
         }
 
         double leftMargin = Math.Clamp(targetCenterInGrid - titleW / 2.0, 0, Math.Max(0, HeaderInnerGrid.ActualWidth - titleW));
@@ -573,8 +967,15 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
     private void UpdateCountsAndEmptyHint()
     {
         TitleTextBlock.Text = GetEffectiveTitle();
-        CountTextBlock.Text = $"({Items.Count})";
-        EmptyHintText.Visibility = Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        int totalCount = Config.Type == FenceType.FolderPortal ? Items.Count : Config.TotalItemCount();
+        CountTextBlock.Text = $"({totalCount})";
+        bool isEmpty = (HasSubGroups && Config.SubGroupViewMode == BoxSubGroupViewMode.Sections)
+            ? Sections.Count == 0
+            : Items.Count == 0;
+        EmptyHintText.Text = (HasSubGroups && Config.SubGroupViewMode == BoxSubGroupViewMode.Tabs && Config.ActiveSubGroupId != null)
+            ? LocalizationService.Instance["EmptySubGroupHint"]
+            : LocalizationService.Instance["EmptyBoxHint"];
+        EmptyHintText.Visibility = isEmpty ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void UpdatePortalUpButton()
@@ -889,12 +1290,45 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
 
     private void OpenBoxContextMenu()
     {
+        SelectItem(null);
         var loc = LocalizationService.Instance;
         var menu = new ContextMenu();
 
         var renameItem = new MenuItem { Header = loc["RenameBox"] };
         renameItem.Click += (_, _) => BeginInlineTitleRename();
         menu.Items.Add(renameItem);
+
+        if (Config.Type == FenceType.Normal)
+        {
+            var newSubMi = new MenuItem { Header = loc["NewSubGroup"] };
+            newSubMi.Click += (_, _) => CreateSubGroupPrompt();
+            menu.Items.Add(newSubMi);
+
+            if (HasSubGroups)
+            {
+                var viewModeMenu = new MenuItem { Header = loc["SubGroupViewModeLabel"] };
+                void AddViewModeOption(string labelKey, BoxSubGroupViewMode mode)
+                {
+                    var mi = new MenuItem
+                    {
+                        Header = loc[labelKey],
+                        IsCheckable = true,
+                        IsChecked = Config.SubGroupViewMode == mode
+                    };
+                    mi.Click += (_, _) =>
+                    {
+                        Config.SubGroupViewMode = mode;
+                        RefreshItems();
+                        ApplyAppearance();
+                        _manager.SaveConfig();
+                    };
+                    viewModeMenu.Items.Add(mi);
+                }
+                AddViewModeOption("SubGroupModeTabs", BoxSubGroupViewMode.Tabs);
+                AddViewModeOption("SubGroupModeSections", BoxSubGroupViewMode.Sections);
+                menu.Items.Add(viewModeMenu);
+            }
+        }
 
         var sortMenu = new MenuItem { Header = loc["SortBy"] };
         void AddSortOption(string labelKey, FenceSortMode mode)
@@ -980,6 +1414,8 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
                     Config.TitleAlignmentOverride = null;
                     Config.TitleVisibilityOverride = null;
                     Config.TitleFontSize = null;
+                    Config.SubGroupViewMode = BoxSubGroupViewMode.Tabs;
+                    RefreshItems();
                     ApplyAppearance();
                     _manager.SaveConfig();
                 }
@@ -996,7 +1432,8 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
                         dlg.BorderOpacity,
                         dlg.TitleAlignmentOverride,
                         dlg.TitleVisibilityOverride,
-                        dlg.TitleFontSize);
+                        dlg.TitleFontSize,
+                        dlg.SubGroupViewMode);
                 }
                 else
                 {
@@ -1011,6 +1448,11 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
                     Config.TitleAlignmentOverride = dlg.TitleAlignmentOverride;
                     Config.TitleVisibilityOverride = dlg.TitleVisibilityOverride;
                     Config.TitleFontSize = dlg.TitleFontSize;
+                    if (dlg.SubGroupViewMode.HasValue && Config.SubGroupViewMode != dlg.SubGroupViewMode.Value)
+                    {
+                        Config.SubGroupViewMode = dlg.SubGroupViewMode.Value;
+                        RefreshItems();
+                    }
                     ApplyAppearance();
                     _manager.SaveConfig();
                 }
@@ -1087,6 +1529,10 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
         {
             _isContextMenuOpen = false;
             ApplyAppearance();
+            if (!IsActive)
+            {
+                SelectItem(null);
+            }
         };
         _isContextMenuOpen = true;
         ApplyAppearance();
@@ -1133,12 +1579,31 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
         }
     }
 
-    private void ItemsScroller_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    private void FenceWindow_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.OriginalSource == ItemsScroller || e.OriginalSource == ItemsList)
+        if (!IsInsideItemCard(e.OriginalSource as DependencyObject))
         {
             SelectItem(null);
         }
+    }
+
+    private static bool IsInsideItemCard(DependencyObject? source)
+    {
+        DependencyObject? current = source;
+        while (current != null)
+        {
+            if (current is Border border &&
+                border.Name == "ItemCard" &&
+                border.DataContext is DesktopItemViewModel)
+            {
+                return true;
+            }
+
+            current = current is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(current)
+                : LogicalTreeHelper.GetParent(current);
+        }
+        return false;
     }
 
     private void ItemCard_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -1183,6 +1648,7 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
                 {
                     SourceFenceId = Config.Id,
                     SourceFenceType = Config.Type,
+                    SourceSubGroupId = item.SubGroupId,
                     FilePath = item.FullPath
                 };
 
@@ -1197,18 +1663,28 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
         }
     }
 
+    public void ClearSelection() => SelectItem(null);
+
     private void SelectItem(DesktopItemViewModel? target)
     {
+        if (_selectedItem == null && target == null) return;
+
         if (_selectedItem != null) _selectedItem.IsSelected = false;
         _selectedItem = target;
-        if (_selectedItem != null) _selectedItem.IsSelected = true;
-
-        for (int i = 0; i < ItemsList.Items.Count; i++)
+        if (_selectedItem != null)
         {
-            if (ItemsList.ItemContainerGenerator.ContainerFromIndex(i) is ContentPresenter cp &&
-                VisualTreeHelper.GetChildrenCount(cp) > 0 &&
-                VisualTreeHelper.GetChild(cp, 0) is Border border &&
-                border.DataContext is DesktopItemViewModel vm)
+            _selectedItem.IsSelected = true;
+            _manager.ClearSelectionExcept(Config.Id);
+        }
+
+        UpdateAllItemCardSelectionVisuals(ItemsScroller);
+    }
+
+    private static void UpdateAllItemCardSelectionVisuals(DependencyObject root)
+    {
+        foreach (var border in FindVisualChildren<Border>(root))
+        {
+            if (border.Name == "ItemCard" && border.DataContext is DesktopItemViewModel vm)
             {
                 border.Background = vm.IsSelected
                     ? new SolidColorBrush(Color.FromArgb(80, 38, 96, 200))
@@ -1219,6 +1695,7 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
 
     private void LaunchItem(DesktopItemViewModel vm)
     {
+        SelectItem(null);
         try
         {
             if (Config.Type == FenceType.FolderPortal && vm.IsDirectory && Directory.Exists(vm.FullPath))
@@ -1288,10 +1765,46 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
 
         if (Config.Type == FenceType.Normal)
         {
+            var moveSubMenu = new MenuItem { Header = loc["MoveToSubGroup"] };
+            foreach (var sg in Config.SubGroups)
+            {
+                var targetSg = sg;
+                var mi = new MenuItem
+                {
+                    Header = targetSg.Name,
+                    IsCheckable = true,
+                    IsChecked = vm.SubGroupId == targetSg.Id
+                };
+                mi.Click += (_, _) =>
+                {
+                    Config.MoveItemToSubGroup(vm.FullPath, targetSg.Id);
+                    RefreshItems();
+                    _manager.SaveConfig();
+                };
+                moveSubMenu.Items.Add(mi);
+            }
+            if (vm.SubGroupId != null)
+            {
+                var ungroupedMi = new MenuItem { Header = loc["MoveToUngrouped"] };
+                ungroupedMi.Click += (_, _) =>
+                {
+                    Config.MoveItemToSubGroup(vm.FullPath, null);
+                    RefreshItems();
+                    _manager.SaveConfig();
+                };
+                moveSubMenu.Items.Add(ungroupedMi);
+            }
+            if (moveSubMenu.Items.Count > 0)
+                moveSubMenu.Items.Add(new Separator());
+            var newAndMoveMi = new MenuItem { Header = loc["NewSubGroupAndMove"] };
+            newAndMoveMi.Click += (_, _) => CreateSubGroupPrompt(vm.FullPath);
+            moveSubMenu.Items.Add(newAndMoveMi);
+            menu.Items.Add(moveSubMenu);
+
             var removeMi = new MenuItem { Header = loc["RemoveFromBox"] };
             removeMi.Click += (_, _) =>
             {
-                Config.Items.RemoveAll(p => p.Equals(vm.FullPath, StringComparison.OrdinalIgnoreCase));
+                Config.RemoveItemFromAll(vm.FullPath);
                 RefreshItems();
                 _manager.SaveConfig();
             };
@@ -1312,6 +1825,10 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
         {
             _isContextMenuOpen = false;
             ApplyAppearance();
+            if (!IsActive)
+            {
+                SelectItem(null);
+            }
         };
         _isContextMenuOpen = true;
         ApplyAppearance();
@@ -1339,8 +1856,7 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
                 _iconService.Invalidate(vm.FullPath);
                 if (Config.Type == FenceType.Normal)
                 {
-                    int idx = Config.Items.FindIndex(p => p.Equals(vm.FullPath, StringComparison.OrdinalIgnoreCase));
-                    if (idx >= 0) Config.Items[idx] = newPath;
+                    Config.RenameItemInAll(vm.FullPath, newPath);
                     _manager.SaveConfig();
                 }
                 RefreshItems();
@@ -1368,7 +1884,7 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
             _iconService.Invalidate(vm.FullPath);
             if (Config.Type == FenceType.Normal)
             {
-                Config.Items.RemoveAll(p => p.Equals(vm.FullPath, StringComparison.OrdinalIgnoreCase));
+                Config.RemoveItemFromAll(vm.FullPath);
                 _manager.SaveConfig();
             }
             RefreshItems();
@@ -1407,25 +1923,58 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
 
         if (Config.Type == FenceType.Normal)
         {
+            string? activeTargetSubGroupId =
+                (HasSubGroups &&
+                 Config.SubGroupViewMode == BoxSubGroupViewMode.Tabs &&
+                 !string.IsNullOrEmpty(Config.ActiveSubGroupId) &&
+                 Config.ActiveSubGroupId != UngroupedTabSentinel)
+                    ? Config.ActiveSubGroupId
+                    : null;
+
             if (internalDrag != null)
             {
                 if (internalDrag.SourceFenceId == Config.Id)
                 {
-                    Config.SortMode = FenceSortMode.Custom;
-                    int oldIdx = Config.Items.FindIndex(p => p.Equals(internalDrag.FilePath, StringComparison.OrdinalIgnoreCase));
-                    if (oldIdx >= 0)
+                    if (!HasSubGroups)
                     {
-                        Config.Items.RemoveAt(oldIdx);
-                        int insertIdx = ComputeDropInsertIndex(e.GetPosition(ItemsList));
-                        Config.Items.Insert(Math.Clamp(insertIdx, 0, Config.Items.Count), internalDrag.FilePath);
-                        RefreshItems();
-                        _manager.SaveConfig();
+                        Config.SortMode = FenceSortMode.Custom;
+                        int oldIdx = Config.Items.FindIndex(p => p.Equals(internalDrag.FilePath, StringComparison.OrdinalIgnoreCase));
+                        if (oldIdx >= 0)
+                        {
+                            Config.Items.RemoveAt(oldIdx);
+                            int insertIdx = ComputeDropInsertIndex(e.GetPosition(ItemsList));
+                            Config.Items.Insert(Math.Clamp(insertIdx, 0, Config.Items.Count), internalDrag.FilePath);
+                            RefreshItems();
+                            _manager.SaveConfig();
+                        }
+                    }
+                    else if (Config.SubGroupViewMode == BoxSubGroupViewMode.Tabs)
+                    {
+                        // On "All" tab keep the item in its existing sub-group; on a specific/ungrouped tab reorder within it.
+                        if (Config.ActiveSubGroupId != null)
+                        {
+                            Config.SortMode = FenceSortMode.Custom;
+                            int insertIdx = ComputeDropInsertIndex(e.GetPosition(ItemsList));
+                            Config.MoveItemToSubGroup(internalDrag.FilePath, activeTargetSubGroupId, insertIdx);
+                            RefreshItems();
+                            _manager.SaveConfig();
+                        }
+                    }
+                    else
+                    {
+                        // Dropped on empty space below sections -> move to ungrouped if currently inside a sub-group.
+                        if (internalDrag.SourceSubGroupId != null)
+                        {
+                            Config.MoveItemToSubGroup(internalDrag.FilePath, null);
+                            RefreshItems();
+                            _manager.SaveConfig();
+                        }
                     }
                     return;
                 }
                 else
                 {
-                    _manager.MoveItemBetweenFences(internalDrag.SourceFenceId, Config.Id, internalDrag.FilePath);
+                    _manager.MoveItemBetweenFences(internalDrag.SourceFenceId, Config.Id, internalDrag.FilePath, activeTargetSubGroupId);
                     return;
                 }
             }
@@ -1435,10 +1984,9 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
                 bool changed = false;
                 foreach (var path in droppedFiles)
                 {
-                    if ((File.Exists(path) || Directory.Exists(path)) &&
-                        !Config.Items.Contains(path, StringComparer.OrdinalIgnoreCase))
+                    if ((File.Exists(path) || Directory.Exists(path)) && !Config.ContainsItem(path))
                     {
-                        Config.Items.Add(path);
+                        Config.MoveItemToSubGroup(path, activeTargetSubGroupId);
                         changed = true;
                     }
                 }
@@ -1483,13 +2031,279 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
         }
     }
 
-    private int ComputeDropInsertIndex(Point posInItems)
+    private int ComputeDropInsertIndex(Point posInItems, int itemCount = -1)
     {
-        if (Items.Count == 0) return 0;
+        int count = itemCount >= 0 ? itemCount : Items.Count;
+        if (count == 0) return 0;
         int cols = Math.Max(1, (int)Math.Floor((ItemsScroller.ActualWidth - 16) / (TileWidth + 4)));
         int col = Math.Max(0, Math.Min(cols - 1, (int)(posInItems.X / (TileWidth + 4))));
         int row = Math.Max(0, (int)(posInItems.Y / (EffectiveIconSize + 48)));
-        return Math.Min(Items.Count, row * cols + col);
+        return Math.Min(count, row * cols + col);
+    }
+
+    #endregion
+
+    #region Sub-Group Management & Section Handlers
+
+    private void CreateSubGroupPrompt(string? itemToMovePath = null)
+    {
+        if (Config.Type != FenceType.Normal) return;
+        var loc = LocalizationService.Instance;
+        var dlg = new InputDialog(loc["NewSubGroup"].TrimEnd('.'), loc["NewSubGroupPrompt"], string.Empty);
+        if (dlg.ShowDialog() != true) return;
+
+        string name = dlg.ResultText.Trim();
+        if (string.IsNullOrEmpty(name)) return;
+        if (Config.SubGroups.Any(g => g.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+        {
+            ConfirmDialog.Info(loc["AppName"], loc["SubGroupDuplicateError"]);
+            return;
+        }
+
+        bool wasEmpty = Config.SubGroups.Count == 0;
+        var sg = new FenceSubGroup { Name = name };
+        Config.SubGroups.Add(sg);
+        if (wasEmpty)
+        {
+            // Keep "All" active so existing ungrouped items remain visible for drag/organize.
+            Config.ActiveSubGroupId = null;
+        }
+        if (!string.IsNullOrEmpty(itemToMovePath))
+        {
+            Config.MoveItemToSubGroup(itemToMovePath, sg.Id);
+        }
+
+        RefreshItems();
+        ApplyAppearance();
+        _manager.SaveConfig();
+    }
+
+    private void RenameSubGroupPrompt(FenceSubGroup group)
+    {
+        var loc = LocalizationService.Instance;
+        var dlg = new InputDialog(loc["RenameSubGroup"], loc["RenameSubGroupPrompt"], group.Name);
+        if (dlg.ShowDialog() != true) return;
+
+        string newName = dlg.ResultText.Trim();
+        if (string.IsNullOrEmpty(newName) || newName == group.Name) return;
+        if (Config.SubGroups.Any(g => g.Id != group.Id && g.Name.Equals(newName, StringComparison.OrdinalIgnoreCase)))
+        {
+            ConfirmDialog.Info(loc["AppName"], loc["SubGroupDuplicateError"]);
+            return;
+        }
+
+        group.Name = newName;
+        RefreshItems();
+        _manager.SaveConfig();
+    }
+
+    private void MoveSubGroupOrder(FenceSubGroup group, int delta)
+    {
+        int idx = Config.SubGroups.IndexOf(group);
+        int targetIdx = idx + delta;
+        if (idx < 0 || targetIdx < 0 || targetIdx >= Config.SubGroups.Count) return;
+
+        Config.SubGroups.RemoveAt(idx);
+        Config.SubGroups.Insert(targetIdx, group);
+        RefreshItems();
+        _manager.SaveConfig();
+    }
+
+    private void DissolveSubGroupPrompt(FenceSubGroup group)
+    {
+        var loc = LocalizationService.Instance;
+        if (!ConfirmDialog.Ask(loc["AppName"], string.Format(loc["DissolveSubGroupConfirm"], group.Name)))
+            return;
+
+        Config.DissolveSubGroup(group.Id);
+        RefreshItems();
+        ApplyAppearance();
+        _manager.SaveConfig();
+    }
+
+    private void OpenSubGroupContextMenu(FenceSubGroup group)
+    {
+        SelectItem(null);
+        var loc = LocalizationService.Instance;
+        var menu = new ContextMenu();
+
+        var renameMi = new MenuItem { Header = loc["RenameSubGroup"] };
+        renameMi.Click += (_, _) => RenameSubGroupPrompt(group);
+        menu.Items.Add(renameMi);
+
+        var newMi = new MenuItem { Header = loc["NewSubGroup"] };
+        newMi.Click += (_, _) => CreateSubGroupPrompt();
+        menu.Items.Add(newMi);
+
+        menu.Items.Add(new Separator());
+
+        int idx = Config.SubGroups.IndexOf(group);
+        var prevMi = new MenuItem { Header = loc["MoveSubGroupPrev"], IsEnabled = idx > 0 };
+        prevMi.Click += (_, _) => MoveSubGroupOrder(group, -1);
+        menu.Items.Add(prevMi);
+
+        var nextMi = new MenuItem { Header = loc["MoveSubGroupNext"], IsEnabled = idx >= 0 && idx < Config.SubGroups.Count - 1 };
+        nextMi.Click += (_, _) => MoveSubGroupOrder(group, 1);
+        menu.Items.Add(nextMi);
+
+        if (Config.SubGroupViewMode == BoxSubGroupViewMode.Sections)
+        {
+            var collapseMi = new MenuItem { Header = loc["ToggleCollapseSubGroup"] };
+            collapseMi.Click += (_, _) =>
+            {
+                group.IsCollapsed = !group.IsCollapsed;
+                RefreshItems();
+                _manager.SaveConfig();
+            };
+            menu.Items.Add(collapseMi);
+        }
+
+        menu.Items.Add(new Separator());
+
+        var dissolveMi = new MenuItem { Header = loc["DissolveSubGroup"] };
+        dissolveMi.Click += (_, _) => DissolveSubGroupPrompt(group);
+        menu.Items.Add(dissolveMi);
+
+        menu.Closed += (_, _) =>
+        {
+            _isContextMenuOpen = false;
+            ApplyAppearance();
+            if (!IsActive)
+                SelectItem(null);
+        };
+        _isContextMenuOpen = true;
+        ApplyAppearance();
+        menu.IsOpen = true;
+    }
+
+    private void SectionHeader_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement fe || fe.DataContext is not FenceSectionViewModel sec) return;
+        sec.IsCollapsed = !sec.IsCollapsed;
+        if (sec.SubGroupId != null)
+        {
+            var sg = Config.SubGroups.FirstOrDefault(g => g.Id == sec.SubGroupId);
+            if (sg != null) sg.IsCollapsed = sec.IsCollapsed;
+            _manager.SaveConfig();
+        }
+        else
+        {
+            _isUngroupedSectionCollapsed = sec.IsCollapsed;
+        }
+        Dispatcher.BeginInvoke(UpdateCenteredTitlePosition, DispatcherPriority.Loaded);
+        e.Handled = true;
+    }
+
+    private void SectionHeader_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement fe || fe.DataContext is not FenceSectionViewModel sec) return;
+        if (sec.SubGroupId != null)
+        {
+            var sg = Config.SubGroups.FirstOrDefault(g => g.Id == sec.SubGroupId);
+            if (sg != null)
+            {
+                OpenSubGroupContextMenu(sg);
+                e.Handled = true;
+            }
+        }
+    }
+
+    private void SectionContainer_DragOver(object sender, DragEventArgs e)
+    {
+        if (sender is not Border container) return;
+        if (e.Data.GetDataPresent(DataFormats.FileDrop) || DragContext.ActivePayload != null)
+        {
+            container.Background = new SolidColorBrush(Color.FromArgb(34, 38, 96, 200));
+            container.BorderBrush = new SolidColorBrush(Color.FromArgb(180, 75, 131, 219));
+            e.Effects = e.KeyStates.HasFlag(DragDropKeyStates.ControlKey)
+                ? DragDropEffects.Copy
+                : DragDropEffects.Move;
+            e.Handled = true;
+        }
+        else
+        {
+            e.Effects = DragDropEffects.None;
+        }
+    }
+
+    private void SectionContainer_DragLeave(object sender, DragEventArgs e)
+    {
+        if (sender is Border container)
+        {
+            container.Background = Brushes.Transparent;
+            container.BorderBrush = Brushes.Transparent;
+        }
+    }
+
+    private void SectionContainer_Drop(object sender, DragEventArgs e)
+    {
+        if (sender is not Border container || container.DataContext is not FenceSectionViewModel sec) return;
+        container.Background = Brushes.Transparent;
+        container.BorderBrush = Brushes.Transparent;
+
+        string? targetSubGroupId = sec.SubGroupId;
+        var internalDrag = DragContext.ActivePayload;
+        string[]? droppedFiles = e.Data.GetDataPresent(DataFormats.FileDrop)
+            ? e.Data.GetData(DataFormats.FileDrop) as string[]
+            : null;
+
+        if (internalDrag == null && droppedFiles == null) return;
+        e.Handled = true;
+
+        var itemsControl = FindVisualChildren<ItemsControl>(container)
+            .FirstOrDefault(ic => ic.Name == "SectionItemsControl");
+        int insertIdx = itemsControl != null
+            ? ComputeDropInsertIndex(e.GetPosition(itemsControl), sec.Items.Count)
+            : sec.Items.Count;
+
+        if (internalDrag != null)
+        {
+            if (internalDrag.SourceFenceId == Config.Id)
+            {
+                if (internalDrag.SourceSubGroupId == targetSubGroupId)
+                {
+                    Config.SortMode = FenceSortMode.Custom;
+                    Config.MoveItemToSubGroup(internalDrag.FilePath, targetSubGroupId, insertIdx);
+                }
+                else
+                {
+                    Config.MoveItemToSubGroup(
+                        internalDrag.FilePath,
+                        targetSubGroupId,
+                        Config.SortMode == FenceSortMode.Custom ? insertIdx : null);
+                }
+                RefreshItems();
+                _manager.SaveConfig();
+            }
+            else
+            {
+                _manager.MoveItemBetweenFences(
+                    internalDrag.SourceFenceId,
+                    Config.Id,
+                    internalDrag.FilePath,
+                    targetSubGroupId,
+                    Config.SortMode == FenceSortMode.Custom ? insertIdx : null);
+            }
+            return;
+        }
+
+        if (droppedFiles != null)
+        {
+            bool changed = false;
+            foreach (var path in droppedFiles)
+            {
+                if (File.Exists(path) || Directory.Exists(path))
+                {
+                    Config.MoveItemToSubGroup(path, targetSubGroupId);
+                    changed = true;
+                }
+            }
+            if (changed)
+            {
+                RefreshItems();
+                _manager.SaveConfig();
+            }
+        }
     }
 
     #endregion

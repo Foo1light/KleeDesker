@@ -74,6 +74,11 @@ public sealed class ConfigService
                         cfg.Rules = RuleEngine.CreateDefaultRules(cfg.Language);
                     if (cfg.TitleCentered && cfg.TitleAlignment == BoxTitleAlignment.Left)
                         cfg.TitleAlignment = BoxTitleAlignment.Center;
+                    foreach (var f in cfg.Fences)
+                    {
+                        if (f.Type == FenceType.Normal)
+                            f.SanitizeItems(checkDiskExistence: false);
+                    }
                     return cfg;
                 }
             }
@@ -107,7 +112,16 @@ public sealed class ConfigService
     public AppConfig? ImportSnapshot(string sourcePath)
     {
         string json = File.ReadAllText(sourcePath);
-        return JsonSerializer.Deserialize<AppConfig>(json, JsonOptions);
+        var cfg = JsonSerializer.Deserialize<AppConfig>(json, JsonOptions);
+        if (cfg != null)
+        {
+            foreach (var f in cfg.Fences)
+            {
+                if (f.Type == FenceType.Normal)
+                    f.SanitizeItems(checkDiskExistence: false);
+            }
+        }
+        return cfg;
     }
 
     public static AppConfig Clone(AppConfig source)

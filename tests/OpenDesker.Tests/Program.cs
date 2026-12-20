@@ -26,6 +26,9 @@ internal static class Program
         Run("HotkeyService_ParsesValidAndRejectsInvalidSpecs", TestHotkeyParsing);
         Run("LocalizationService_SwitchesLanguagesAndRaisesEvent", TestLocalization);
         Run("ShellIconService_DisplayNameHandlesShortcutsAndExtensions", TestDisplayNames);
+        Run("FenceSubGroups_MoveDissolveSanitizeAndRename", TestFenceSubGroups);
+        Run("ConfigService_RoundTripsSubGroupsAndLegacyCompatibility", TestSubGroupConfigRoundTrip);
+        Run("RuleEngine_AutoOrganizePreservesExistingSubGroupAssignment", TestAutoOrganizePreservesSubGroups);
 
         Console.WriteLine();
         Console.WriteLine($"Tests completed: {_passed} passed, {_failed} failed.");
@@ -317,5 +320,147 @@ internal static class Program
             ".txt should hide extension when showExtensions=false");
         Assert(ShellIconService.GetDisplayName(@"C:\Desktop\readme.txt", showExtensions: true) == "readme.txt",
             ".txt should keep extension when showExtensions=true");
+    }
+
+    private static void TestFenceSubGroups()
+    {
+        var fence = new FenceConfig { Title = "Games", Type = FenceType.Normal };
+        Assert(fence.SubGroupViewMode == BoxSubGroupViewMode.Tabs, "Default SubGroupViewMode should be Tabs");
+
+        var single = new FenceSubGroup { Name = "Single-Player" };
+        var online = new FenceSubGroup { Name = "Online" };
+        fence.SubGroups.Add(single);
+        fence.SubGroups.Add(online);
+
+        string p1 = @"C:\Games\EldenRing.lnk";
+        string p2 = @"C:\Games\LoL.lnk";
+        string p3 = @"C:\Games\Temp.lnk";
+        fence.Items.Add(p1);
+        fence.Items.Add(p2);
+        fence.Items.Add(p3);
+
+        // Move into sub-groups (ensures removal from ungrouped Items)
+        fence.MoveItemToSubGroup(p1, single.Id);
+        fence.MoveItemToSubGroup(p2, online.Id);
+        Assert(fence.TotalItemCount() == 3, "TotalItemCount should be 3 after moves");
+        Assert(fence.FindItemSubGroupId(p1) == single.Id, "p1 should belong to Single-Player");
+        Assert(fence.FindItemSubGroupId(p2) == online.Id, "p2 should belong to Online");
+        Assert(fence.FindItemSubGroupId(p3) == null, "p3 should remain ungrouped");
+        Assert(fence.Items.Count == 1 && fence.ContainsItem(p1), "Ungrouped Items should only have p3");
+
+        // Duplicate entry in Items + SubGroup -> SanitizeItems prefers SubGroup
+        fence.Items.Add(p1);
+        fence.Items.Add(p1);
+        fence.SanitizeItems(checkDiskExistence: false);
+        Assert(fence.TotalItemCount() == 3, "SanitizeItems should deduplicate across sub-groups and Items");
+        Assert(fence.FindItemSubGroupId(p1) == single.Id, "SanitizeItems should prefer sub-group over Items");
+
+        // Rename inside sub-group
+        string p1Renamed = @"C:\Games\EldenRingDLC.lnk";
+        Assert(fence.RenameItemInAll(p1, p1Renamed), "RenameItemInAll should find p1 inside sub-group");
+        Assert(fence.FindItemSubGroupId(p1Renamed) == single.Id, "Renamed item should stay in same sub-group");
+
+        // Dissolve active sub-group returns items to ungrouped and resets ActiveSubGroupId
+        fence.ActiveSubGroupId = single.Id;
+        Assert(fence.DissolveSubGroup(single.Id), "DissolveSubGroup should succeed");
+        Assert(fence.SubGroups.Count == 1, "One sub-group should remain after dissolve");
+        Assert(fence.ActiveSubGroupId == null, "ActiveSubGroupId should reset when dissolved");
+        Assert(fence.Items.Contains(p1Renamed, StringComparer.OrdinalIgnoreCase), "Dissolved item should return to Items");
+        Assert(fence.RemoveItemFromAll(p2), "RemoveItemFromAll should remove item from remaining sub-group");
+        Assert(!fence.ContainsItem(p2), "Removed item should no longer exist in fence");
+    }
+
+    private static void TestSubGroupConfigRoundTrip()
+    {
+        string tempFile = Path.Combine(Path.GetTempPath(), $"opendesker_subcfg_{Guid.NewGuid():N}.json");
+        try
+        {
+            var svc = new ConfigService(tempFile);
+            var cfg = ConfigService.CreateDefaultConfig();
+            var sg1 = new FenceSubGroup { Name = "单机游戏", IsCollapsed = true, Items = new() { @"C:\Games\Sekiro.lnk" } };
+            var sg2 = new FenceSubGroup { Name = "网游", IsCollapsed = false, Items = new() { @"C:\Games\Genshin.lnk" } };
+            cfg.Fences.Add(new FenceConfig
+            {
+                Title = "游戏",
+                Type = FenceType.Normal,
+                SubGroupViewMode = BoxSubGroupViewMode.Sections,
+                ActiveSubGroupId = sg1.Id,
+                SubGroups = new() { sg1, sg2 },
+                Items = new() { @"C:\Games\Sekiro.lnk", @"C:\Games\Other.lnk" } // duplicate to verify sanitize on Load
+            });
+
+            svc.Save(cfg);
+            var loaded = svc.Load();
+            Assert(loaded.Fences.Count == 1, "Should load 1 fence");
+            var f = loaded.Fences[0];
+            Assert(f.SubGroupViewMode == BoxSubGroupViewMode.Sections, "SubGroupViewMode should round-trip");
+            Assert(f.SubGroups.Count == 2 && f.SubGroups[0].IsCollapsed, "SubGroups and IsCollapsed should round-trip");
+            Assert(f.ActiveSubGroupId == sg1.Id, "ActiveSubGroupId should round-trip");
+            Assert(f.TotalItemCount() == 3, "Load should sanitize duplicate across Items and SubGroup");
+            Assert(f.FindItemSubGroupId(@"C:\Games\Sekiro.lnk") == sg1.Id, "Duplicate should remain in sub-group");
+
+            // Legacy JSON without SubGroups fields should default cleanly
+            string legacyJson = """
+            {
+              "Language": "zh-CN",
+              "Fences": [
+                {
+                  "Id": "legacy1",
+                  "Title": "LegacyBox",
+                  "Type": "Normal",
+                  "Items": ["C:\\Legacy\\App.lnk"]
+                }
+              ]
+            }
+            """;
+            File.WriteAllText(tempFile, legacyJson);
+            var legacyLoaded = svc.Load();
+            var lf = legacyLoaded.Fences[0];
+            Assert(lf.SubGroups != null && lf.SubGroups.Count == 0, "Legacy fence should have empty SubGroups");
+            Assert(lf.SubGroupViewMode == BoxSubGroupViewMode.Tabs, "Legacy fence should default to Tabs mode");
+            Assert(lf.Items.Count == 1 && lf.Items[0] == @"C:\Legacy\App.lnk", "Legacy items should remain intact");
+        }
+        finally
+        {
+            if (File.Exists(tempFile)) File.Delete(tempFile);
+        }
+    }
+
+    private static void TestAutoOrganizePreservesSubGroups()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "OpenDeskerSubOrg_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string groupedFile = Path.Combine(tempDir, "GameA.lnk");
+            string ungroupedFile = Path.Combine(tempDir, "ToolB.lnk");
+            string staleFile = Path.Combine(tempDir, "Deleted.lnk");
+            File.WriteAllText(groupedFile, "");
+            File.WriteAllText(ungroupedFile, "");
+
+            var sg = new FenceSubGroup { Name = "Single-Player", Items = new() { groupedFile, staleFile } };
+            var cfg = ConfigService.CreateDefaultConfig();
+            cfg.Language = "en-US";
+            cfg.Rules = RuleEngine.CreateDefaultRules("en-US");
+            cfg.Fences.Add(new FenceConfig
+            {
+                Title = "Apps & Tools",
+                Type = FenceType.Normal,
+                SubGroups = new() { sg },
+                Items = new() { ungroupedFile }
+            });
+
+            RuleEngine.AutoOrganize(cfg, new[] { groupedFile, ungroupedFile }, new RectBox(0, 0, 1920, 1040));
+
+            var appsBox = cfg.Fences.First(f => f.Title == "Apps & Tools");
+            Assert(appsBox.FindItemSubGroupId(groupedFile) == sg.Id, "AutoOrganize should preserve existing sub-group assignment");
+            Assert(!appsBox.ContainsItem(staleFile), "AutoOrganize should prune stale file inside sub-group");
+            Assert(appsBox.Items.Contains(ungroupedFile, StringComparer.OrdinalIgnoreCase), "Ungrouped file should stay in Items");
+            Assert(appsBox.TotalItemCount() == 2, "Total items should remain 2 without duplicates");
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir)) Directory.Delete(tempDir, true);
+        }
     }
 }

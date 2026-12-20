@@ -1,7 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.IO;
+using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Windows;
 using System.Windows.Media;
 
 namespace OpenDesker.Models;
@@ -43,6 +47,20 @@ public enum BoxTitleVisibility
     Hidden
 }
 
+public enum BoxSubGroupViewMode
+{
+    Tabs,
+    Sections
+}
+
+public sealed class FenceSubGroup
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Name { get; set; } = string.Empty;
+    public bool IsCollapsed { get; set; }
+    public List<string> Items { get; set; } = new();
+}
+
 public sealed class FenceConfig
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
@@ -75,6 +93,185 @@ public sealed class FenceConfig
 
     public FenceSortMode SortMode { get; set; } = FenceSortMode.Custom;
     public List<string> Items { get; set; } = new();
+    public List<FenceSubGroup> SubGroups { get; set; } = new();
+    public BoxSubGroupViewMode SubGroupViewMode { get; set; } = BoxSubGroupViewMode.Tabs;
+    public string? ActiveSubGroupId { get; set; }
+
+    public IEnumerable<string> GetAllItems()
+    {
+        Items ??= new();
+        SubGroups ??= new();
+        foreach (var item in Items)
+            yield return item;
+        foreach (var sg in SubGroups)
+        {
+            sg.Items ??= new();
+            foreach (var item in sg.Items)
+                yield return item;
+        }
+    }
+
+    public bool ContainsItem(string path)
+    {
+        return GetAllItems().Any(p => p.Equals(path, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public int TotalItemCount()
+    {
+        Items ??= new();
+        SubGroups ??= new();
+        int count = Items.Count;
+        foreach (var sg in SubGroups)
+        {
+            sg.Items ??= new();
+            count += sg.Items.Count;
+        }
+        return count;
+    }
+
+    public string? FindItemSubGroupId(string path)
+    {
+        SubGroups ??= new();
+        foreach (var sg in SubGroups)
+        {
+            sg.Items ??= new();
+            if (sg.Items.Any(p => p.Equals(path, StringComparison.OrdinalIgnoreCase)))
+                return sg.Id;
+        }
+        return null;
+    }
+
+    public bool RemoveItemFromAll(string path)
+    {
+        Items ??= new();
+        SubGroups ??= new();
+        int removed = Items.RemoveAll(p => p.Equals(path, StringComparison.OrdinalIgnoreCase));
+        foreach (var sg in SubGroups)
+        {
+            sg.Items ??= new();
+            removed += sg.Items.RemoveAll(p => p.Equals(path, StringComparison.OrdinalIgnoreCase));
+        }
+        return removed > 0;
+    }
+
+    public bool RenameItemInAll(string oldPath, string newPath)
+    {
+        Items ??= new();
+        SubGroups ??= new();
+        bool changed = false;
+
+        int idx = Items.FindIndex(p => p.Equals(oldPath, StringComparison.OrdinalIgnoreCase));
+        if (idx >= 0)
+        {
+            Items[idx] = newPath;
+            changed = true;
+        }
+
+        foreach (var sg in SubGroups)
+        {
+            sg.Items ??= new();
+            int sgIdx = sg.Items.FindIndex(p => p.Equals(oldPath, StringComparison.OrdinalIgnoreCase));
+            if (sgIdx >= 0)
+            {
+                sg.Items[sgIdx] = newPath;
+                changed = true;
+            }
+        }
+
+        return changed;
+    }
+
+    public bool MoveItemToSubGroup(string path, string? targetSubGroupId, int? insertIndex = null)
+    {
+        RemoveItemFromAll(path);
+
+        List<string> destination = Items;
+        if (!string.IsNullOrEmpty(targetSubGroupId))
+        {
+            var targetGroup = SubGroups.FirstOrDefault(g => g.Id == targetSubGroupId);
+            if (targetGroup != null)
+            {
+                targetGroup.Items ??= new();
+                destination = targetGroup.Items;
+            }
+        }
+
+        if (insertIndex.HasValue)
+            destination.Insert(Math.Clamp(insertIndex.Value, 0, destination.Count), path);
+        else
+            destination.Add(path);
+
+        return true;
+    }
+
+    public bool DissolveSubGroup(string subGroupId)
+    {
+        Items ??= new();
+        SubGroups ??= new();
+        var group = SubGroups.FirstOrDefault(g => g.Id == subGroupId);
+        if (group == null) return false;
+
+        group.Items ??= new();
+        foreach (var p in group.Items)
+        {
+            if (!Items.Contains(p, StringComparer.OrdinalIgnoreCase))
+                Items.Add(p);
+        }
+
+        SubGroups.Remove(group);
+        if (ActiveSubGroupId == subGroupId)
+            ActiveSubGroupId = null;
+
+        return true;
+    }
+
+    public void SanitizeItems(bool checkDiskExistence = false)
+    {
+        Items ??= new();
+        SubGroups ??= new();
+
+        SubGroups.RemoveAll(g => g == null || string.IsNullOrWhiteSpace(g.Name));
+        foreach (var sg in SubGroups)
+        {
+            if (string.IsNullOrWhiteSpace(sg.Id))
+                sg.Id = Guid.NewGuid().ToString("N");
+            sg.Name = sg.Name.Trim();
+            sg.Items ??= new();
+        }
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        // Sub-group priority: if a path appears in both a sub-group and ungrouped Items, keep it in the sub-group.
+        foreach (var sg in SubGroups)
+        {
+            sg.Items = sg.Items
+                .Where(p => !string.IsNullOrWhiteSpace(p) &&
+                            (!checkDiskExistence || File.Exists(p) || Directory.Exists(p)) &&
+                            seen.Add(p))
+                .ToList();
+        }
+
+        Items = Items
+            .Where(p => !string.IsNullOrWhiteSpace(p) &&
+                        (!checkDiskExistence || File.Exists(p) || Directory.Exists(p)) &&
+                        seen.Add(p))
+            .ToList();
+
+        if (SubGroups.Count == 0)
+        {
+            ActiveSubGroupId = null;
+        }
+        else if (ActiveSubGroupId == "__ungrouped__")
+        {
+            if (Items.Count == 0)
+                ActiveSubGroupId = null;
+        }
+        else if (!string.IsNullOrEmpty(ActiveSubGroupId) &&
+                 !SubGroups.Any(g => g.Id == ActiveSubGroupId))
+        {
+            ActiveSubGroupId = null;
+        }
+    }
 }
 
 public sealed class ClassifyRule
@@ -148,6 +345,7 @@ public sealed class DesktopItemViewModel : INotifyPropertyChanged
     private bool _isRenaming;
 
     public string FullPath { get; set; } = string.Empty;
+    public string? SubGroupId { get; set; }
     public bool IsDirectory { get; set; }
     public bool IsShortcut { get; set; }
     public string TooltipText { get; set; } = string.Empty;
@@ -174,6 +372,53 @@ public sealed class DesktopItemViewModel : INotifyPropertyChanged
     {
         get => _isRenaming;
         set { if (_isRenaming != value) { _isRenaming = value; OnPropertyChanged(); } }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    private void OnPropertyChanged([CallerMemberName] string? name = null) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+}
+
+public sealed class FenceSectionViewModel : INotifyPropertyChanged
+{
+    private string _title = string.Empty;
+    private bool _isCollapsed;
+
+    public string? SubGroupId { get; init; }
+    public bool IsUngrouped => SubGroupId == null;
+
+    public string Title
+    {
+        get => _title;
+        set { if (_title != value) { _title = value; OnPropertyChanged(); } }
+    }
+
+    public bool IsCollapsed
+    {
+        get => _isCollapsed;
+        set
+        {
+            if (_isCollapsed != value)
+            {
+                _isCollapsed = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ChevronGlyph));
+                OnPropertyChanged(nameof(ItemsVisibility));
+                OnPropertyChanged(nameof(EmptyDropHintVisibility));
+            }
+        }
+    }
+
+    public string CountDisplay => $"({Items.Count})";
+    public string ChevronGlyph => IsCollapsed ? "▸" : "▾";
+    public Visibility ItemsVisibility => IsCollapsed ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility EmptyDropHintVisibility => (!IsCollapsed && Items.Count == 0) ? Visibility.Visible : Visibility.Collapsed;
+    public ObservableCollection<DesktopItemViewModel> Items { get; } = new();
+
+    public void NotifyItemsChanged()
+    {
+        OnPropertyChanged(nameof(CountDisplay));
+        OnPropertyChanged(nameof(EmptyDropHintVisibility));
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

@@ -8,6 +8,8 @@ namespace OpenDesker.Views;
 
 public partial class BoxAppearanceDialog : Window
 {
+    private readonly bool _hasSubGroups;
+
     public string? BackgroundColor { get; private set; }
     public string? TitleBarColor { get; private set; }
     public double? TitleBarOpacity { get; private set; }
@@ -19,6 +21,7 @@ public partial class BoxAppearanceDialog : Window
     public BoxTitleAlignment? TitleAlignmentOverride { get; private set; }
     public BoxTitleVisibility? TitleVisibilityOverride { get; private set; }
     public double? TitleFontSize { get; private set; }
+    public BoxSubGroupViewMode? SubGroupViewMode { get; private set; }
     public bool ResetToGlobal { get; private set; }
     public bool ApplyToAllBoxes { get; private set; }
 
@@ -50,6 +53,17 @@ public partial class BoxAppearanceDialog : Window
         TitleAlwaysBtn.Content = loc["TitleAlways"];
         TitleHoverBtn.Content = loc["TitleOnHover"];
         TitleHiddenBtn.Content = loc["TitleHidden"];
+
+        _hasSubGroups = fence.Type == FenceType.Normal && fence.SubGroups.Count > 0;
+        SubGroupModeLbl.Text = loc["SubGroupViewModeLabel"];
+        SubGroupTabsBtn.Content = loc["SubGroupModeTabs"];
+        SubGroupSectionsBtn.Content = loc["SubGroupModeSections"];
+        if (_hasSubGroups)
+        {
+            SubGroupModePanel.Visibility = Visibility.Visible;
+            SubGroupTabsBtn.IsChecked = fence.SubGroupViewMode == BoxSubGroupViewMode.Tabs;
+            SubGroupSectionsBtn.IsChecked = fence.SubGroupViewMode == BoxSubGroupViewMode.Sections;
+        }
 
         OkBtn.Content = loc["OK"];
         CancelBtn.Content = loc["Cancel"];
@@ -138,6 +152,13 @@ public partial class BoxAppearanceDialog : Window
         TitleVisibilityOverride = TitleHoverBtn.IsChecked == true ? BoxTitleVisibility.OnHover
             : TitleHiddenBtn.IsChecked == true ? BoxTitleVisibility.Hidden
             : BoxTitleVisibility.Always;
+
+        if (_hasSubGroups)
+        {
+            SubGroupViewMode = SubGroupSectionsBtn.IsChecked == true
+                ? BoxSubGroupViewMode.Sections
+                : BoxSubGroupViewMode.Tabs;
+        }
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => DialogResult = false;

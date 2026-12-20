@@ -152,6 +152,14 @@
                 <Slider x:Name="TitleFontSizeSlider" Minimum="10" Maximum="20" TickFrequency="1" SmallChange="1" LargeChange="2" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" ValueChanged="Slider_ValueChanged"/>
             </StackPanel>
 
+            <StackPanel x:Name="SubGroupModePanel" Margin="0,0,0,12" Visibility="Collapsed">
+                <TextBlock x:Name="SubGroupModeLbl" FontSize="11.5" Foreground="#94A3B8" Margin="0,0,0,5"/>
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton x:Name="SubGroupTabsBtn" Style="{StaticResource SegRadio}" GroupName="BoxSubGroupMode"/>
+                    <RadioButton x:Name="SubGroupSectionsBtn" Style="{StaticResource SegRadio}" GroupName="BoxSubGroupMode" Margin="0"/>
+                </StackPanel>
+            </StackPanel>
+
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,6,0,0">
                 <Button x:Name="ResetBtn" Width="98" Height="32" Margin="0,0,8,0" Cursor="Hand" Foreground="#E2E8F0" Click="Reset_Click">
                     <Button.Template>
