@@ -133,6 +133,7 @@ public partial class SettingsWindow : Window
         CornerRadiusLbl.Text = loc["CornerRadiusLabel"];
         ItemSpacingLbl.Text = loc["ItemSpacingLabel"];
         ContentPaddingLbl.Text = loc["ContentPaddingLabel"];
+        ScrollBarWidthLbl.Text = loc["ScrollBarWidthLabel"];
 
         TitleAlignLbl.Text = loc["TitleAlignLabel"];
         AlignLeftBtn.Content = loc["AlignLeft"];
@@ -212,6 +213,7 @@ public partial class SettingsWindow : Window
         TitleFontSizeSlider.Value = Math.Clamp(cfg.TitleFontSize, 10, 20);
         ItemSpacingSlider.Value = cfg.ItemSpacing;
         ContentPaddingSlider.Value = cfg.ContentPadding;
+        ScrollBarWidthSlider.Value = Math.Clamp(cfg.ScrollBarWidth, 4, 18);
 
         AlignLeftBtn.IsChecked = cfg.TitleAlignment == BoxTitleAlignment.Left;
         AlignCenterBtn.IsChecked = cfg.TitleAlignment == BoxTitleAlignment.Center;
@@ -246,7 +248,8 @@ public partial class SettingsWindow : Window
     {
         if (IdleOpacityTxt == null || HoverOpacityTxt == null || TitleBarOpacityTxt == null ||
             BorderThicknessTxt == null || BorderOpacityTxt == null || CornerRadiusTxt == null ||
-            ItemSpacingTxt == null || ContentPaddingTxt == null || TitleFontSizeTxt == null)
+            ItemSpacingTxt == null || ContentPaddingTxt == null || TitleFontSizeTxt == null ||
+            ScrollBarWidthTxt == null)
         {
             return;
         }
@@ -259,6 +262,7 @@ public partial class SettingsWindow : Window
         TitleFontSizeTxt.Text = $"{Math.Round(TitleFontSizeSlider.Value)} px";
         ItemSpacingTxt.Text = $"{Math.Round(ItemSpacingSlider.Value)} px";
         ContentPaddingTxt.Text = $"{Math.Round(ContentPaddingSlider.Value)} px";
+        ScrollBarWidthTxt.Text = $"{Math.Round(ScrollBarWidthSlider.Value)} px";
     }
 
     private void RenderLivePreviewBox()
@@ -340,6 +344,14 @@ public partial class SettingsWindow : Window
         };
 
         PreviewControlsPanel.Opacity = (!cfg.HideControlsUntilHover || rawHover) ? 0.9 : 0.0;
+
+        double sbW = Math.Clamp(cfg.ScrollBarWidth, 4, 18);
+        PreviewScrollBarThumb.Width = Math.Max(2, sbW - 2);
+        PreviewScrollBarThumb.CornerRadius = new CornerRadius(Math.Max(1.5, (sbW - 2) / 2.0));
+        PreviewScrollBarThumb.Background = new SolidColorBrush(isLight
+            ? Color.FromArgb(110, 15, 23, 42)
+            : Color.FromArgb(120, 255, 255, 255));
+        PreviewScrollBarThumb.Visibility = rawHover ? Visibility.Visible : Visibility.Collapsed;
 
         // Populate localized sample tiles centered symmetrically
         PreviewIconsWrap.Children.Clear();
@@ -591,6 +603,7 @@ public partial class SettingsWindow : Window
         cfg.TitleFontSize = Math.Round(TitleFontSizeSlider.Value);
         cfg.ItemSpacing = Math.Round(ItemSpacingSlider.Value);
         cfg.ContentPadding = Math.Round(ContentPaddingSlider.Value);
+        cfg.ScrollBarWidth = Math.Clamp(Math.Round(ScrollBarWidthSlider.Value), 4, 18);
 
         cfg.EnableHoverEffect = EnableHoverEffectCheck.IsChecked == true;
         cfg.BorderlessWhenIdle = BorderlessZenCheck.IsChecked == true;

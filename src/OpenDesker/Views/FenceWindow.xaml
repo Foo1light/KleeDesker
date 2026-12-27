@@ -42,23 +42,59 @@
         </Style>
 
         <Style x:Key="SlimScrollBar" TargetType="ScrollBar">
-            <Setter Property="Width" Value="5"/>
-            <Setter Property="MinWidth" Value="5"/>
+            <Setter Property="Width" Value="{Binding DataContext.EffectiveScrollBarWidth, RelativeSource={RelativeSource AncestorType=Window}}"/>
+            <Setter Property="MinWidth" Value="{Binding DataContext.EffectiveScrollBarWidth, RelativeSource={RelativeSource AncestorType=Window}}"/>
+            <Setter Property="Margin" Value="0,2,5,4"/>
             <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ScrollBar">
-                        <Track x:Name="PART_Track" IsDirectionReversed="True">
-                            <Track.Thumb>
-                                <Thumb>
-                                    <Thumb.Template>
-                                        <ControlTemplate TargetType="Thumb">
-                                            <Border Background="#45FFFFFF" CornerRadius="2.5" Margin="1,3"/>
-                                        </ControlTemplate>
-                                    </Thumb.Template>
-                                </Thumb>
-                            </Track.Thumb>
-                        </Track>
+                        <Border Background="{Binding DataContext.EffectiveScrollBarTrackBrush, RelativeSource={RelativeSource AncestorType=Window}}"
+                                CornerRadius="{Binding DataContext.EffectiveScrollBarCornerRadius, RelativeSource={RelativeSource AncestorType=Window}}">
+                            <Track x:Name="PART_Track" IsDirectionReversed="True">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Command="ScrollBar.PageUpCommand" Focusable="False">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="RepeatButton">
+                                                <Border Background="Transparent"/>
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.DecreaseRepeatButton>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Command="ScrollBar.PageDownCommand" Focusable="False">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="RepeatButton">
+                                                <Border Background="Transparent"/>
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.IncreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb>
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Grid Background="Transparent">
+                                                    <Border x:Name="ThumbBd"
+                                                            Background="{Binding DataContext.EffectiveScrollBarThumbBrush, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CornerRadius="{Binding DataContext.EffectiveScrollBarCornerRadius, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            Margin="1.5,2"/>
+                                                </Grid>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="ThumbBd" Property="Background" Value="#AA4B83DB"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsDragging" Value="True">
+                                                        <Setter TargetName="ThumbBd" Property="Background" Value="#E04B83DB"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                            </Track>
+                        </Border>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>

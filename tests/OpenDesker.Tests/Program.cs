@@ -227,6 +227,7 @@ internal static class Program
             cfg.EnableHoverEffect = false;
             cfg.ItemSpacing = 8;
             cfg.ContentPadding = 12;
+            cfg.ScrollBarWidth = 14;
             cfg.ShowHeaderSeparator = true;
             cfg.Fences.Add(new FenceConfig
             {
@@ -235,6 +236,7 @@ internal static class Program
                 FolderPath = @"D:\Projects",
                 AutoRollup = true,
                 BorderThickness = 0.0,
+                ScrollBarWidth = 16.0,
                 TitleAlignmentOverride = BoxTitleAlignment.Right,
                 TitleVisibilityOverride = BoxTitleVisibility.Hidden
             });
@@ -254,8 +256,10 @@ internal static class Program
             Assert(!loaded.EnableHoverEffect, "EnableHoverEffect should persist");
             Assert(Math.Abs(loaded.ItemSpacing - 8) < 0.01, "ItemSpacing should persist");
             Assert(Math.Abs(loaded.ContentPadding - 12) < 0.01, "ContentPadding should persist");
+            Assert(Math.Abs(loaded.ScrollBarWidth - 14) < 0.01, "ScrollBarWidth should persist");
             Assert(loaded.Fences.Count == 1 && loaded.Fences[0].Type == FenceType.FolderPortal, "FolderPortal fence should persist");
             Assert(loaded.Fences[0].BorderThickness == 0.0, "Per-box BorderThickness override should persist");
+            Assert(loaded.Fences[0].ScrollBarWidth == 16.0, "Per-box ScrollBarWidth override should persist");
             Assert(loaded.Fences[0].TitleAlignmentOverride == BoxTitleAlignment.Right, "Per-box TitleAlignmentOverride should persist");
             Assert(loaded.Fences[0].TitleVisibilityOverride == BoxTitleVisibility.Hidden, "Per-box TitleVisibilityOverride should persist");
         }

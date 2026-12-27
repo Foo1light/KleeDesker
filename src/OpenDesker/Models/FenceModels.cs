@@ -90,6 +90,7 @@ public sealed class FenceConfig
     public BoxTitleVisibility? TitleVisibilityOverride { get; set; }
     public double? TitleFontSize { get; set; }
     public int? IconSize { get; set; }
+    public double? ScrollBarWidth { get; set; }
 
     public FenceSortMode SortMode { get; set; } = FenceSortMode.Custom;
     public List<string> Items { get; set; } = new();
@@ -321,6 +322,7 @@ public sealed class AppConfig
     public bool ShowItemLabels { get; set; } = true;
     public double ItemSpacing { get; set; } = 4.0;
     public double ContentPadding { get; set; } = 8.0;
+    public double ScrollBarWidth { get; set; } = 10.0;
     public bool HideControlsUntilHover { get; set; } = true;
     public bool EnableHoverEffect { get; set; } = true;
     public bool EnableSmoothAnimations { get; set; } = true;

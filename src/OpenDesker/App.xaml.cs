@@ -96,7 +96,11 @@ public partial class App : Application
             Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
 
             subFence.SubGroupViewMode = BoxSubGroupViewMode.Sections;
+            subFence.ScrollBarWidth = 14;
             subWin.RefreshItems();
+            subWin.ApplyAppearance();
+            if (Math.Abs(subWin.EffectiveScrollBarWidth - 14) > 0.01)
+                throw new InvalidOperationException("EffectiveScrollBarWidth did not update to 14");
             Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
 
             var subBoxDlg = new BoxAppearanceDialog(subFence, mgr.Config);

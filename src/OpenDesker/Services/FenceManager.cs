@@ -170,7 +170,8 @@ public sealed class FenceManager : IDisposable
         BoxTitleAlignment? titleAlign,
         BoxTitleVisibility? titleVis,
         double? titleFontSize,
-        BoxSubGroupViewMode? subGroupViewMode = null)
+        BoxSubGroupViewMode? subGroupViewMode = null,
+        double? scrollBarWidth = null)
     {
         if (!string.IsNullOrWhiteSpace(bgColor)) Config.DefaultBackgroundColor = bgColor;
         if (!string.IsNullOrWhiteSpace(titleBarColor)) Config.DefaultTitleBarColor = titleBarColor;
@@ -191,6 +192,7 @@ public sealed class FenceManager : IDisposable
         }
         if (titleVis.HasValue) Config.TitleVisibility = titleVis.Value;
         if (titleFontSize.HasValue) Config.TitleFontSize = titleFontSize.Value;
+        if (scrollBarWidth.HasValue) Config.ScrollBarWidth = Math.Clamp(scrollBarWidth.Value, 4.0, 18.0);
 
         foreach (var f in Config.Fences)
         {
@@ -205,6 +207,7 @@ public sealed class FenceManager : IDisposable
             f.TitleAlignmentOverride = null;
             f.TitleVisibilityOverride = null;
             f.TitleFontSize = null;
+            f.ScrollBarWidth = null;
             if (subGroupViewMode.HasValue && f.Type == FenceType.Normal)
                 f.SubGroupViewMode = subGroupViewMode.Value;
         }

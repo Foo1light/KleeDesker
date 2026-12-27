@@ -277,8 +277,19 @@
 
                                             <Border x:Name="PreviewSeparator" Grid.Row="1" Height="1" Margin="10,0" Visibility="Collapsed"/>
 
-                                            <!-- Sample Icon Grid -->
-                                            <WrapPanel x:Name="PreviewIconsWrap" Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center" Margin="8,4,8,8"/>
+                                            <!-- Sample Icon Grid + Live Scrollbar Preview -->
+                                            <Grid Grid.Row="2">
+                                                <WrapPanel x:Name="PreviewIconsWrap" Orientation="Horizontal" HorizontalAlignment="Center" Margin="8,4,8,8"/>
+                                                <Border x:Name="PreviewScrollBarThumb"
+                                                        Width="10"
+                                                        Height="76"
+                                                        CornerRadius="4"
+                                                        HorizontalAlignment="Right"
+                                                        VerticalAlignment="Top"
+                                                        Margin="0,8,5,0"
+                                                        Background="#6094A3B8"
+                                                        Visibility="Collapsed"/>
+                                            </Grid>
                                         </Grid>
                                     </Border>
                                 </Grid>
@@ -507,6 +518,23 @@
                                         <TextBlock x:Name="ContentPaddingTxt" HorizontalAlignment="Right" FontSize="11.5" Foreground="#4B83DB"/>
                                     </DockPanel>
                                     <Slider x:Name="ContentPaddingSlider" Minimum="2" Maximum="20" TickFrequency="1" SmallChange="1" LargeChange="2" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" ValueChanged="LiveAppearance_Changed"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="12"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="12"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <DockPanel Margin="0,0,0,3">
+                                        <TextBlock x:Name="ScrollBarWidthLbl" FontSize="11.5" Foreground="#CBD5E1"/>
+                                        <TextBlock x:Name="ScrollBarWidthTxt" HorizontalAlignment="Right" FontSize="11.5" Foreground="#4B83DB"/>
+                                    </DockPanel>
+                                    <Slider x:Name="ScrollBarWidthSlider" Minimum="4" Maximum="18" TickFrequency="1" SmallChange="1" LargeChange="2" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" ValueChanged="LiveAppearance_Changed"/>
                                 </StackPanel>
                             </Grid>
 

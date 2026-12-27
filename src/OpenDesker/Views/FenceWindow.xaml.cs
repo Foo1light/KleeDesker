@@ -125,6 +125,37 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
         private set { _itemMargin = value; OnPropertyChanged(); }
     }
 
+    private double _effectiveScrollBarWidth = 10.0;
+    public double EffectiveScrollBarWidth
+    {
+        get => _effectiveScrollBarWidth;
+        private set
+        {
+            if (Math.Abs(_effectiveScrollBarWidth - value) > 0.01)
+            {
+                _effectiveScrollBarWidth = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(EffectiveScrollBarCornerRadius));
+            }
+        }
+    }
+
+    public CornerRadius EffectiveScrollBarCornerRadius => new(Math.Max(2.0, EffectiveScrollBarWidth / 2.0));
+
+    private Brush _effectiveScrollBarTrackBrush = new SolidColorBrush(Color.FromArgb(20, 255, 255, 255));
+    public Brush EffectiveScrollBarTrackBrush
+    {
+        get => _effectiveScrollBarTrackBrush;
+        private set { _effectiveScrollBarTrackBrush = value; OnPropertyChanged(); }
+    }
+
+    private Brush _effectiveScrollBarThumbBrush = new SolidColorBrush(Color.FromArgb(95, 255, 255, 255));
+    public Brush EffectiveScrollBarThumbBrush
+    {
+        get => _effectiveScrollBarThumbBrush;
+        private set { _effectiveScrollBarThumbBrush = value; OnPropertyChanged(); }
+    }
+
     public event PropertyChangedEventHandler? PropertyChanged;
     private void OnPropertyChanged([CallerMemberName] string? name = null) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
@@ -379,7 +410,14 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
         }
         HeaderControlsPanel.IsHitTestVisible = targetControlsOpacity > 0.05;
 
-        // Scrollbar only appears when hovering
+        // Scrollbar only appears when hovering, with configurable width & clear contrast
+        EffectiveScrollBarWidth = Math.Clamp(Config.ScrollBarWidth ?? global.ScrollBarWidth, 4.0, 18.0);
+        EffectiveScrollBarTrackBrush = new SolidColorBrush(isLight
+            ? Color.FromArgb(18, 15, 23, 42)
+            : Color.FromArgb(22, 255, 255, 255));
+        EffectiveScrollBarThumbBrush = new SolidColorBrush(isLight
+            ? Color.FromArgb(88, 15, 23, 42)
+            : Color.FromArgb(100, 255, 255, 255));
         ItemsScroller.VerticalScrollBarVisibility = rawHover
             ? ScrollBarVisibility.Auto
             : ScrollBarVisibility.Hidden;
@@ -1414,6 +1452,7 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
                     Config.TitleAlignmentOverride = null;
                     Config.TitleVisibilityOverride = null;
                     Config.TitleFontSize = null;
+                    Config.ScrollBarWidth = null;
                     Config.SubGroupViewMode = BoxSubGroupViewMode.Tabs;
                     RefreshItems();
                     ApplyAppearance();
@@ -1433,7 +1472,8 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
                         dlg.TitleAlignmentOverride,
                         dlg.TitleVisibilityOverride,
                         dlg.TitleFontSize,
-                        dlg.SubGroupViewMode);
+                        dlg.SubGroupViewMode,
+                        dlg.ScrollBarWidth);
                 }
                 else
                 {
@@ -1448,6 +1488,7 @@ public partial class FenceWindow : Window, INotifyPropertyChanged
                     Config.TitleAlignmentOverride = dlg.TitleAlignmentOverride;
                     Config.TitleVisibilityOverride = dlg.TitleVisibilityOverride;
                     Config.TitleFontSize = dlg.TitleFontSize;
+                    Config.ScrollBarWidth = dlg.ScrollBarWidth;
                     if (dlg.SubGroupViewMode.HasValue && Config.SubGroupViewMode != dlg.SubGroupViewMode.Value)
                     {
                         Config.SubGroupViewMode = dlg.SubGroupViewMode.Value;

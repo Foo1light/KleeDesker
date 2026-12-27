@@ -21,6 +21,7 @@ public partial class BoxAppearanceDialog : Window
     public BoxTitleAlignment? TitleAlignmentOverride { get; private set; }
     public BoxTitleVisibility? TitleVisibilityOverride { get; private set; }
     public double? TitleFontSize { get; private set; }
+    public double? ScrollBarWidth { get; private set; }
     public BoxSubGroupViewMode? SubGroupViewMode { get; private set; }
     public bool ResetToGlobal { get; private set; }
     public bool ApplyToAllBoxes { get; private set; }
@@ -50,6 +51,7 @@ public partial class BoxAppearanceDialog : Window
 
         TitleVisLbl.Text = loc["TitleVisibilityLabel"];
         TitleFontSizeLbl.Text = loc["TitleFontSizeLabel"];
+        ScrollBarWidthLbl.Text = loc["ScrollBarWidthLabel"];
         TitleAlwaysBtn.Content = loc["TitleAlways"];
         TitleHoverBtn.Content = loc["TitleOnHover"];
         TitleHiddenBtn.Content = loc["TitleHidden"];
@@ -80,6 +82,7 @@ public partial class BoxAppearanceDialog : Window
         BorderThicknessSlider.Value = fence.BorderThickness ?? globalConfig.BorderThickness;
         BorderOpacitySlider.Value = fence.BorderOpacity ?? globalConfig.BorderOpacity;
         TitleFontSizeSlider.Value = Math.Clamp(fence.TitleFontSize ?? globalConfig.TitleFontSize, 10, 20);
+        ScrollBarWidthSlider.Value = Math.Clamp(fence.ScrollBarWidth ?? globalConfig.ScrollBarWidth, 4, 18);
 
         var align = fence.TitleAlignmentOverride ?? globalConfig.TitleAlignment;
         AlignLeftBtn.IsChecked = align == BoxTitleAlignment.Left;
@@ -111,6 +114,7 @@ public partial class BoxAppearanceDialog : Window
         if (BorderThicknessValText != null) BorderThicknessValText.Text = $"{BorderThicknessSlider.Value:0.#} px";
         if (BorderOpacityValText != null) BorderOpacityValText.Text = $"{Math.Round(BorderOpacitySlider.Value * 100)}%";
         if (TitleFontSizeValText != null) TitleFontSizeValText.Text = $"{Math.Round(TitleFontSizeSlider.Value)} px";
+        if (ScrollBarWidthValText != null) ScrollBarWidthValText.Text = $"{Math.Round(ScrollBarWidthSlider.Value)} px";
     }
 
     private void Reset_Click(object sender, RoutedEventArgs e)
@@ -144,6 +148,7 @@ public partial class BoxAppearanceDialog : Window
         BoxBorderThickness = Math.Round(BorderThicknessSlider.Value, 1);
         BorderOpacity = Math.Round(BorderOpacitySlider.Value, 2);
         TitleFontSize = Math.Round(TitleFontSizeSlider.Value);
+        ScrollBarWidth = Math.Clamp(Math.Round(ScrollBarWidthSlider.Value), 4, 18);
 
         TitleAlignmentOverride = AlignCenterBtn.IsChecked == true ? BoxTitleAlignment.Center
             : AlignRightBtn.IsChecked == true ? BoxTitleAlignment.Right

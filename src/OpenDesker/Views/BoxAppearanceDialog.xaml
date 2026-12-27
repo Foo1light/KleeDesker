@@ -144,13 +144,27 @@
                 </StackPanel>
             </Grid>
 
-            <StackPanel Margin="0,0,0,12">
-                <DockPanel Margin="0,0,0,4">
-                    <TextBlock x:Name="TitleFontSizeLbl" FontSize="12" Foreground="#CBD5E1"/>
-                    <TextBlock x:Name="TitleFontSizeValText" FontSize="12" Foreground="#4B83DB" HorizontalAlignment="Right"/>
-                </DockPanel>
-                <Slider x:Name="TitleFontSizeSlider" Minimum="10" Maximum="20" TickFrequency="1" SmallChange="1" LargeChange="2" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" ValueChanged="Slider_ValueChanged"/>
-            </StackPanel>
+            <Grid Margin="0,0,0,12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="14"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                    <DockPanel Margin="0,0,0,4">
+                        <TextBlock x:Name="TitleFontSizeLbl" FontSize="12" Foreground="#CBD5E1"/>
+                        <TextBlock x:Name="TitleFontSizeValText" FontSize="12" Foreground="#4B83DB" HorizontalAlignment="Right"/>
+                    </DockPanel>
+                    <Slider x:Name="TitleFontSizeSlider" Minimum="10" Maximum="20" TickFrequency="1" SmallChange="1" LargeChange="2" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" ValueChanged="Slider_ValueChanged"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <DockPanel Margin="0,0,0,4">
+                        <TextBlock x:Name="ScrollBarWidthLbl" FontSize="12" Foreground="#CBD5E1"/>
+                        <TextBlock x:Name="ScrollBarWidthValText" FontSize="12" Foreground="#4B83DB" HorizontalAlignment="Right"/>
+                    </DockPanel>
+                    <Slider x:Name="ScrollBarWidthSlider" Minimum="4" Maximum="18" TickFrequency="1" SmallChange="1" LargeChange="2" IsSnapToTickEnabled="True" IsMoveToPointEnabled="True" ValueChanged="Slider_ValueChanged"/>
+                </StackPanel>
+            </Grid>
 
             <StackPanel x:Name="SubGroupModePanel" Margin="0,0,0,12" Visibility="Collapsed">
                 <TextBlock x:Name="SubGroupModeLbl" FontSize="11.5" Foreground="#94A3B8" Margin="0,0,0,5"/>
